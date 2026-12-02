@@ -28,9 +28,12 @@ Secrets (set with `wrangler secret put NAME`):
 | Name | Meaning |
 | --- | --- |
 | `GITHUB_WEBHOOK_SECRET` | The secret configured on the GitHub App |
-| `RUNNER_PAT` | Fine-grained token with write access to the runner repository |
+| `GITHUB_APP_ID` | GitHub App ID |
+| `GITHUB_PRIVATE_KEY` | GitHub App private key in PEM form |
 | `RUNNER_OWNER` | Organization or user that owns the runner repository |
 | `RUNNER_REPO` | Runner repository name |
+
+`make bootstrap` sets all five. The Worker signs a JWT with the App key, finds the installation for the runner repository, and mints a token scoped to that repository before sending the dispatch.
 
 One non-secret variable lives in `wrangler.toml`: `DISPATCH_EVENT_TYPE` (default `osv-pulse-scan`). The runner workflow listens for this value.
 

@@ -15,7 +15,8 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
 function missingConfig(env: Env): string[] {
   const required: (keyof Env)[] = [
     "GITHUB_WEBHOOK_SECRET",
-    "RUNNER_PAT",
+    "GITHUB_APP_ID",
+    "GITHUB_PRIVATE_KEY",
     "RUNNER_OWNER",
     "RUNNER_REPO",
   ];

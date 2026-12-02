@@ -59,81 +59,24 @@ In more detail:
 
 ## Set it up
 
-This takes about five to ten minutes.
-
-### 1. Create the runner repository
-
-1. Make a **private** repository in your organization called `osv-pulse-runner`.
-2. Copy these files from this repo into it, keeping the same paths:
-   - `runner/.github/workflows/runner.yml`
-   - `runner/osv_pulse/` (the whole folder)
-   - `runner/requirements.txt`
-3. In that repository, add two Actions secrets:
-   - `OSV_PULSE_APP_ID` — the GitHub App ID from step 3.
-   - `OSV_PULSE_PRIVATE_KEY` — the App's private key (the contents of the `.pem` file).
-
-Keep the runner repository private. Its logs contain repository names and scan results.
-
-### 2. Create the GitHub App
-
-1. Go to **Settings → Developer settings → GitHub Apps → New GitHub App**.
-2. Set the **Webhook URL** to your Worker URL. You can put a placeholder here and change it after step 3. For local testing, [smee.io](https://smee.io) works well.
-3. Create a **Webhook secret** and save it somewhere safe. You will need it twice.
-4. Give the App these repository permissions:
-
-   | Permission | Access | Why |
-   | --- | --- | --- |
-   | Contents | Read-only | Check out the code and dependency files |
-   | Checks | Read & write | Publish the result on the pull request |
-   | Pull requests | Read-only | Read pull request details from the webhook |
-   | Issues | Read & write | Post and update the summary comment on pull requests |
-
-5. Subscribe to these events: **Pull request** and **Push**.
-6. Generate a **Private key** and save the `.pem` file. Put its contents in `OSV_PULSE_PRIVATE_KEY` above.
-7. Install the App on your organization. Choose **All repositories** if you want every repository covered.
-
-### 3. Create a token for the runner repository
-
-Create a fine-grained personal access token with **Contents: Read and Write** for `osv-pulse-runner` only. The Worker uses it to start the runner job. It does not need access to any other repository.
-
-### 4. Deploy the Worker
+Setup is one command. See the [QUICKSTART](QUICKSTART.md) for the exact steps and expected output.
 
 ```bash
-git clone https://github.com/YOUR-ORG/osv-pulse.git
-cd osv-pulse/worker
-npm install
-npx wrangler login
+git clone https://github.com/pmdnawaz1/osv-pulse.git
+cd osv-pulse
+make setup
+make worker-deps
+make bootstrap
+make doctor
 ```
 
-Set the four secrets:
+`make bootstrap` deploys the Worker, opens a pre-filled GitHub App registration, creates the private runner repository, pushes the runner code, and sets every secret. You only click **Create GitHub App** and **Install** in the browser. There is nothing to copy by hand and no personal access token to create.
 
-```bash
-npx wrangler secret put GITHUB_WEBHOOK_SECRET   # same secret as the App
-npx wrangler secret put RUNNER_OWNER            # your org or username
-npx wrangler secret put RUNNER_REPO             # osv-pulse-runner
-npx wrangler secret put RUNNER_PAT              # the token from step 3
-```
+`make doctor` checks the webhook signature, App permissions and installation, runner files, and both sets of secrets. It tells you the specific thing to fix if something is wrong.
 
-Then deploy:
+The App needs these permissions: `Contents: Read & write`, `Checks: Read & write`, `Pull requests: Read-only`, and `Issues: Read & write`. It subscribes to `Pull request` and `Push`.
 
-```bash
-npx wrangler deploy
-```
-
-Copy the URL it prints (for example `https://osv-pulse.example.workers.dev`) and set it as the Webhook URL on the GitHub App.
-
-### 5. Try it
-
-Open a pull request in a repository where the App is installed. You should see a check named `osv-pulse` within a minute or two.
-
-You can also send a test webhook by hand:
-
-```bash
-GITHUB_WEBHOOK_SECRET=your-secret \
-  scripts/send-test-webhook.sh https://osv-pulse.example.workers.dev
-```
-
-The sample payload in `examples/pr-opened.json` uses fake commit SHAs, so the runner will not be able to check it out. It is useful for checking that the Worker accepts the signature and forwards the event.
+To try the scanner before setting anything up, run `make install-scanner` then `make local-scan ARGS="--repo /path/to/a/repo"`.
 
 ---
 
@@ -317,7 +260,8 @@ The reports come from real OSV-Scanner runs against the fixtures. See
 - The runner never installs or builds code from the repository it scans. OSV-Scanner only reads lockfiles and manifests.
 - The OSV-Scanner binary is downloaded from the official release and checked against the published SHA-256 checksum.
 - Keep the runner repository private so scan summaries are not visible outside your organization.
-- The fine-grained token for `repository_dispatch` only needs write access to the runner repository. Do not give it organization-wide access.
+- The Worker signs a short-lived JWT with the App private key and mints a token scoped to the runner repository only. There is no long-lived personal access token.
+- The App has `Contents: Read & write` rather than read-only so the Worker can start the job and the runner can check out code. A stolen private key would allow writes, so it is kept in Worker secrets and a local `0600` file, never in git.
 
 ---
 
@@ -332,7 +276,7 @@ The reports come from real OSV-Scanner runs against the fixtures. See
 | Runner fails at token creation | `OSV_PULSE_APP_ID` or `OSV_PULSE_PRIVATE_KEY` is missing or wrong in the runner repository. |
 | No PR comment appears | Check `on.pull_request.comment` and make sure the App has `Issues: Read & write`. The runner log says which one is missing. |
 | Runner says "missing or invalid headSha" | The webhook was not from GitHub, or it was edited. Re-install the App and let GitHub send a fresh event. |
-| `dispatch_failed` in Worker logs | The `RUNNER_PAT` cannot write to the runner repository, or `RUNNER_OWNER` / `RUNNER_REPO` are wrong. |
+| `app_not_installed_on_runner` in Worker logs | The App is not installed on the account that owns the runner repo, or the installation excludes that repo. Run `make doctor`. |
 | "No dependency files were found" | The repo has no supported lockfile in the scanned paths, or `scan.paths` points somewhere else. |
 | Findings show as `UNKNOWN` severity | The advisory has no severity label we can read. They block by default; set `fail_on_severity: NONE` to change that. |
 
@@ -346,12 +290,15 @@ The reports come from real OSV-Scanner runs against the fixtures. See
 worker/                  Cloudflare Worker (signature check + dispatch)
   src/                   Source files
   test/                  Unit tests
-runner/                  Files to copy into the private runner repository
+runner/                  Files pushed to the private runner repository
   .github/workflows/     The Actions workflow
   osv_pulse/             Config parsing, scanning, checks, local CLI
   tests/                 Unit tests
-scripts/                 Local helper scripts
+scripts/                 bootstrap, doctor, local scans, sample webhooks
 examples/                Sample webhook payloads
+example-projects/        Test fixtures and generated findings
+templates/               Ready-to-copy policy files
+QUICKSTART.md            One-command setup guide
 osv-pulse.example.yml    Config file to copy into a repository
 osv-pulse.schema.json    Editor autocomplete schema
 ```

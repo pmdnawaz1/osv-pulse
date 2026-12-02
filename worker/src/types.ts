@@ -30,8 +30,10 @@ export interface ScanRequest {
 export interface Env {
   /** GitHub App webhook secret (wrangler secret). */
   GITHUB_WEBHOOK_SECRET: string;
-  /** Fine-grained PAT with Contents: read/write on the runner repo (wrangler secret). */
-  RUNNER_PAT: string;
+  /** GitHub App ID (wrangler secret). */
+  GITHUB_APP_ID: string;
+  /** GitHub App private key in PEM form (wrangler secret). */
+  GITHUB_PRIVATE_KEY: string;
   /** Owner (org or user) of the central runner repo (wrangler secret). */
   RUNNER_OWNER: string;
   /** Name of the central runner repo (wrangler secret). */

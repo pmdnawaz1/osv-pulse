@@ -1,0 +1,150 @@
+# Quickstart
+
+This is the whole setup. Two browser clicks are yours; everything else is automated.
+
+## Before you start
+
+You need:
+
+- a GitHub account that can create repositories and register GitHub Apps in your organization
+- a Cloudflare account (the free tier is enough)
+- `git`, `python3` 3.10+, Node 20+, and `openssl`
+- [GitHub CLI](https://cli.github.com/) logged in with `repo` and `read:org` scopes
+- Wrangler logged in with `npx wrangler login` (from the `worker/` directory)
+
+Check the first four:
+
+```bash
+gh auth status
+python3 --version
+node --version
+openssl version
+```
+
+## 1. Install the tools
+
+```bash
+git clone https://github.com/pmdnawaz1/osv-pulse.git
+cd osv-pulse
+make setup
+make worker-deps
+```
+
+`make setup` creates `.venv` and installs PyYAML. `make worker-deps` installs the Worker's npm packages.
+
+## 2. See the plan (optional)
+
+```bash
+make bootstrap ARGS="--dry-run"
+```
+
+Nothing is changed. It prints exactly what will happen:
+
+```
+  - deploy the Worker in .../worker
+  - register a private GitHub App named osv-pulse on <your-org>
+  - create the private repo <your-org>/osv-pulse-runner and push the runner files
+  - set the Worker secrets: GITHUB_APP_ID, GITHUB_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, RUNNER_OWNER, RUNNER_REPO
+  - set the runner Actions secrets: OSV_PULSE_APP_ID, OSV_PULSE_PRIVATE_KEY
+  - open the App install page and verify the installation
+  - write ~/.config/osv-pulse/setup.json and run make doctor
+```
+
+## 3. Run the bootstrap
+
+```bash
+make bootstrap
+```
+
+It asks for confirmation, then walks through eight steps.
+
+### What it does
+
+1. **Deploys the Worker.** It reads the `workers.dev` URL from Wrangler's output.
+2. **Registers the GitHub App.** A local page opens a pre-filled GitHub form. Permissions, events, webhook URL, and callback are already set. You review it and click **Create GitHub App**. GitHub redirects back to the local server with the App ID, private key, and webhook secret. Nothing is copied by hand.
+3. **Creates the runner repository.** A private `osv-pulse-runner` repo is created in your org and the workflow, Python code, and requirements file are pushed to it.
+4. **Sets the Worker secrets.** Webhook secret, App ID, App private key, runner owner, and runner repo name.
+5. **Sets the Actions secrets.** `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY` in the runner repo.
+6. **Opens the install page.** Choose your organization and install it on all repositories (or at least include `osv-pulse-runner`). Press Enter in the terminal when done.
+7. **Saves local state** to `~/.config/osv-pulse/setup.json` with permissions `0600`.
+8. **Runs the doctor checks.**
+
+### Options
+
+```bash
+make bootstrap ARGS="--owner my-org"
+make bootstrap ARGS="--owner my-org --runner-repo sec-scans"
+make bootstrap ARGS="--app-name osv-pulse-staging --yes"
+make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"
+```
+
+`--worker-url` skips deployment and uses an existing Worker. `--yes` skips the confirmation prompt.
+
+If the browser callback fails, the script asks you to paste the code from the redirect URL. The whole App manifest handshake must finish within one hour.
+
+## 4. Check the setup
+
+```bash
+make doctor
+```
+
+A healthy setup looks like this:
+
+```
+PASS  Local tools: gh, npx, git and openssl found
+PASS  GitHub login: gh is authenticated
+PASS  Worker health: endpoint responds
+PASS  Webhook signature: the Worker accepts a correctly signed payload
+PASS  App permissions: permissions and events are correct
+PASS  App installation: installed on my-org
+PASS  Runner repo access: the App can reach the runner repo
+PASS  Runner repository: my-org/osv-pulse-runner exists and is private
+PASS  Runner files: workflow and scanner code are present
+PASS  Runner secrets: both Actions secrets are set
+PASS  Worker secrets: all five Worker secrets are set
+```
+
+Each failure line tells you the fix. Re-running `make bootstrap` is safe and will correct most problems.
+
+## 5. Try it
+
+Open a pull request in a repository where the App is installed. Within a minute or two you should see:
+
+- an `osv-pulse` check on the pull request
+- one summary comment in the conversation, updated on each push
+- inline annotations on lockfile lines where OSV-Scanner provides them
+
+To check that the Worker is reachable without opening a PR:
+
+```bash
+GITHUB_WEBHOOK_SECRET=<your-secret> \
+  scripts/send-test-webhook.sh https://osv-pulse.<subdomain>.workers.dev
+```
+
+The secret is in `~/.config/osv-pulse/setup.json` if you need it again.
+
+If you want to see the scanner working before any of this, skip to [Local scans](README.md#run-it-locally).
+
+## Branch protection
+
+The check fails when blocking findings exist, but GitHub still allows the merge unless you require the check. In the repository settings go to **Branches → Branch protection rules → Require status checks to pass** and select `osv-pulse`.
+
+Which findings block is controlled by `.osv-pulse.yml`. See [the policy templates](templates/README.md).
+
+## Security note
+
+The App has `Contents: Read & write` instead of read-only. The Worker needs write access to the runner repository to create the scan job, and the runner uses the same App to check out the target repository. Tokens are short-lived and scoped to one repository per run. Keep the private key out of source control; the bootstrap stores it only in the `0600` state file and in the two secret stores.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `gh: not authenticated` | Run `gh auth login` with `repo` and `read:org`. |
+| `wrangler: not authenticated` | Run `npx wrangler login` from `worker/`. |
+| Name already taken | Re-run with `--app-name osv-pulse-<something>`. |
+| Callback never arrives | Paste the code from the redirect URL when asked. |
+| `App is not installed on <owner>` | Install from the URL the script printed, then press Enter again. |
+| `app_not_installed_on_runner` in Worker logs | The App installation must include the runner repo. Reinstall with that repo selected. |
+| Webhook signature check fails | Re-run `make bootstrap` so the App and Worker get the same secret. |
+| No check appears on the PR | Confirm the App is installed on that repository and that the branch protection rule requires `osv-pulse`. Check the runner's Actions tab. |
+| No PR comment appears | The App needs `Issues: Read & write`, and `on.pull_request.comment` must be `true`. |

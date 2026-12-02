@@ -13,6 +13,8 @@ make install-scanner
 make test
 ```
 
+For a real installation, `make bootstrap` sets everything up and `make doctor` checks it. See [QUICKSTART.md](QUICKSTART.md).
+
 You need Python 3.10+, Node 20+, and `curl`. `make setup` creates a `.venv` and installs PyYAML.
 
 ## Before opening a pull request

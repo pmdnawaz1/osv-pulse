@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 
 .PHONY: help setup worker-deps worker-dev worker-test runner-test test check \
-	install-scanner local-scan send-test-webhook example-findings deploy
+	install-scanner local-scan send-test-webhook example-findings bootstrap doctor deploy
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -21,7 +21,10 @@ worker-test: ## Run Worker unit tests
 runner-test: ## Run runner unit tests
 	PYTHONPATH=runner python3 -m unittest discover -s runner/tests -v
 
-test: worker-test runner-test ## Run every test suite
+setup-test: ## Run setup script unit tests
+	python3 -m unittest discover -s scripts/tests -v
+
+test: worker-test runner-test setup-test ## Run every test suite
 
 check: ## Type-check the Worker and run every test suite
 	cd worker && npm run typecheck
@@ -38,6 +41,12 @@ send-test-webhook: ## Send a signed sample webhook to the local Worker
 
 example-findings: ## Regenerate example-projects CSV, JSON and finding docs
 	bash scripts/generate-example-findings.sh
+
+bootstrap: ## Set up the Worker, GitHub App and runner repo
+	python3 scripts/bootstrap.py $(ARGS)
+
+doctor: ## Check the setup and explain how to fix failures
+	python3 scripts/doctor.py
 
 deploy: ## Deploy the Worker to Cloudflare
 	cd worker && npm run deploy

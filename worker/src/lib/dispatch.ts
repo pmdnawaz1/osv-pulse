@@ -1,3 +1,4 @@
+import { createAppJwt, createRepoToken, findInstallation } from "./app-auth";
 import type { Env, ScanRequest } from "../types";
 
 function json(data: unknown, status = 200): Response {
@@ -7,18 +8,30 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-/** Send the scan request to the single central runner repository. */
 export async function dispatchScan(env: Env, request: ScanRequest): Promise<Response> {
+  let token: string;
+  try {
+    const jwt = await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_PRIVATE_KEY);
+    const installationId = await findInstallation(jwt, env.RUNNER_OWNER, env.RUNNER_REPO);
+    if (!installationId) {
+      return json(
+        { ok: false, error: "app_not_installed_on_runner", repo: env.RUNNER_REPO },
+        502,
+      );
+    }
+    token = await createRepoToken(jwt, installationId, env.RUNNER_REPO);
+  } catch (error) {
+    return json({ ok: false, error: "app_auth_failed", detail: String(error) }, 502);
+  }
+
   const owner = encodeURIComponent(env.RUNNER_OWNER);
   const repo = encodeURIComponent(env.RUNNER_REPO);
-  const url = `https://api.github.com/repos/${owner}/${repo}/dispatches`;
-
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(`https://api.github.com/repos/${owner}/${repo}/dispatches`, {
       method: "POST",
       headers: {
-        authorization: `Bearer ${env.RUNNER_PAT}`,
+        authorization: `Bearer ${token}`,
         accept: "application/vnd.github+json",
         "content-type": "application/json",
         "x-github-api-version": "2022-11-28",
@@ -30,18 +43,12 @@ export async function dispatchScan(env: Env, request: ScanRequest): Promise<Resp
       }),
     });
   } catch (error) {
-    return json(
-      { ok: false, error: "dispatch_network_error", detail: String(error) },
-      502,
-    );
+    return json({ ok: false, error: "dispatch_network_error", detail: String(error) }, 502);
   }
 
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500);
-    return json(
-      { ok: false, error: "dispatch_failed", status: response.status, detail },
-      502,
-    );
+    return json({ ok: false, error: "dispatch_failed", status: response.status, detail }, 502);
   }
 
   return json({

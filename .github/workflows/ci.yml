@@ -45,3 +45,5 @@ jobs:
           done
       - name: Tests
         run: PYTHONPATH=runner python3 -m unittest discover -s runner/tests -v
+      - name: Setup script tests
+        run: python3 -m unittest discover -s scripts/tests -v

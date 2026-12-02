@@ -21,6 +21,8 @@ Set these in the runner repository's **Settings → Secrets and variables → Ac
 
 The workflow uses `actions/create-github-app-token` to create a token that only works for the repository being scanned. That token is used for checkout, for publishing the check, and for the pull request comment. The GitHub App must have **Issues: Read & write** for the comment; if it does not, the runner logs a warning and continues.
 
+`make bootstrap` creates this repository, pushes these files, and sets the two secrets. You do not need to copy anything by hand.
+
 ## What the workflow does
 
 1. Reads the request JSON sent by the Worker. Commit SHAs are checked to be hexadecimal before use.
