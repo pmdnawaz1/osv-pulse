@@ -52,7 +52,9 @@ class SetupTests(unittest.TestCase):
             workflow = (exported / ".github/workflows/runner.yml").read_text()
             for path in ("osv_pulse/requirements.txt", "osv_pulse/main.py"):
                 self.assertTrue((exported / path).is_file(), path)
-                self.assertIn(f"osv-pulse-scripts/{path}", workflow)
+            self.assertIn("osv-pulse-scripts/osv_pulse/requirements.txt", workflow)
+            self.assertIn("working-directory: osv-pulse-scripts", workflow)
+            self.assertIn("python3 -m osv_pulse.main", workflow)
 
     def test_manifest_has_the_right_permissions_and_events(self):
         manifest = build_manifest(

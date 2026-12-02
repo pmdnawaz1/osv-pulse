@@ -124,6 +124,7 @@ jobs:
 
       - name: Scan and publish the check
         shell: bash
+        working-directory: osv-pulse-scripts
         env:
           OSV_PULSE_TOKEN: ${{ steps.token.outputs.token }}
           OSV_PULSE_PAYLOAD_FILE: ${{ runner.temp }}/osv-pulse-payload.json
@@ -132,7 +133,7 @@ jobs:
           OSV_PULSE_BASE_DIR: ${{ github.workspace }}/target-base
         run: |
           mkdir -p "$OSV_PULSE_WORKDIR"
-          python3 osv-pulse-scripts/osv_pulse/main.py
+          python3 -m osv_pulse.main
 
       - name: Keep scan results
         if: always()
