@@ -29,7 +29,7 @@ Secrets (set with `wrangler secret put NAME`):
 | --- | --- |
 | `GITHUB_WEBHOOK_SECRET` | The secret configured on the GitHub App |
 | `GITHUB_APP_ID` | GitHub App ID |
-| `GITHUB_PRIVATE_KEY` | GitHub App private key in PEM form |
+| `GITHUB_PRIVATE_KEY` | GitHub App private key in PKCS#8 PEM form. Bootstrap converts the GitHub-provided key before uploading it. |
 | `RUNNER_OWNER` | Organization or user that owns the runner repository |
 | `RUNNER_REPO` | Runner repository name |
 

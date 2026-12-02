@@ -120,7 +120,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install runner dependencies
-        run: pip install -r osv-pulse-scripts/runner/requirements.txt
+        run: pip install -r osv-pulse-scripts/osv_pulse/requirements.txt
 
       - name: Scan and publish the check
         shell: bash
@@ -132,7 +132,7 @@ jobs:
           OSV_PULSE_BASE_DIR: ${{ github.workspace }}/target-base
         run: |
           mkdir -p "$OSV_PULSE_WORKDIR"
-          python3 osv-pulse-scripts/runner/osv_pulse/main.py
+          python3 osv-pulse-scripts/osv_pulse/main.py
 
       - name: Keep scan results
         if: always()

@@ -5,7 +5,6 @@ Copy this folder into a private repository called `osv-pulse-runner`:
 ```
 runner/.github/workflows/runner.yml   -> osv-pulse-runner/.github/workflows/runner.yml
 runner/osv_pulse/                     -> osv-pulse-runner/osv_pulse/
-runner/requirements.txt               -> osv-pulse-runner/requirements.txt
 ```
 
 The workflow listens for `repository_dispatch` events of type `osv-pulse-scan`. The Worker sends those events.

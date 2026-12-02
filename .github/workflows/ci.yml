@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: pip install -r runner/requirements.txt
+        run: pip install -r runner/osv_pulse/requirements.txt
       - name: Check config examples parse
         run: |
           PYTHONPATH=runner python3 -m osv_pulse.local --config osv-pulse.example.yml --check-config >/dev/null

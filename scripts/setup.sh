@@ -18,7 +18,7 @@ fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 python -m pip install --quiet --upgrade pip
-python -m pip install --quiet -r runner/requirements.txt
+python -m pip install --quiet -r runner/osv_pulse/requirements.txt
 echo "Installed runner Python dependencies into .venv."
 
 echo

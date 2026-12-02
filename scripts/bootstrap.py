@@ -164,12 +164,13 @@ def copy_runner_files(destination: Path) -> None:
     (destination / ".github" / "workflows").mkdir(parents=True)
     shutil.copy2(source / ".github" / "workflows" / "runner.yml", destination / ".github" / "workflows")
     shutil.copytree(source / "osv_pulse", destination / "osv_pulse", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(source / "requirements.txt", destination)
     shutil.copy2(source / "README.md", destination)
 
 
 def create_runner_repo(owner: str, repo: str) -> None:
-    status, _ = gh_api("GET", f"/repos/{owner}/{repo}")
+    status, info = gh_api("GET", f"/repos/{owner}/{repo}")
+    if status == 0 and (not isinstance(info, dict) or info.get("private") is not True):
+        raise SetupError(f"{owner}/{repo} must be private before installing the runner")
     if status != 0:
         path = f"/orgs/{owner}/repos" if account_type(owner) == "Organization" else "/user/repos"
         status, data = gh_api(
@@ -177,7 +178,7 @@ def create_runner_repo(owner: str, repo: str) -> None:
             path,
             {"name": repo, "private": True, "description": "Private osv-pulse scan runner"},
         )
-        if status >= 400:
+        if status != 0:
             raise SetupError(f"could not create {owner}/{repo}: {hide_secrets(str(data))[:500]}")
 
     token = run(["gh", "auth", "token"]).stdout.strip()
@@ -220,16 +221,9 @@ def verify_installation(app_id: str, private_key: str, owner: str, repo: str) ->
     )
     if not match:
         raise SetupError(f"the App is not installed on {owner}. Install it from the page that was opened.")
-    if match.get("repository_selection") == "selected":
-        status, repos = api_with_token(
-            "GET", f"/app/installations/{match['id']}/repositories", jwt
-        )
-        names = {
-            str((item.get("name") or "")).lower()
-            for item in repos
-        } if isinstance(repos, list) else set()
-        if repo.lower() not in names:
-            raise SetupError(f"the App installation on {owner} does not include {repo}.")
+    status, _ = api_with_token("GET", f"/repos/{quote(owner)}/{quote(repo)}/installation", jwt)
+    if status != 200:
+        raise SetupError(f"could not verify App access to {owner}/{repo}: HTTP {status}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -318,12 +312,13 @@ def main() -> int:
         {
             "GITHUB_WEBHOOK_SECRET": webhook_secret,
             "GITHUB_APP_ID": app_id,
-            "GITHUB_PRIVATE_KEY": private_key,
+            "GITHUB_PRIVATE_KEY": run(
+                ["openssl", "pkcs8", "-topk8", "-nocrypt"], input_text=private_key
+            ).stdout,
             "RUNNER_OWNER": owner,
             "RUNNER_REPO": repo,
         }
     )
-    deploy_worker()
     print("  Worker secrets set")
 
     step(5, "Set the runner Actions secrets")

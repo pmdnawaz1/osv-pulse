@@ -65,7 +65,7 @@ It asks for confirmation, then walks through eight steps.
 3. **Creates the runner repository.** A private `osv-pulse-runner` repo is created in your org and the workflow, Python code, and requirements file are pushed to it.
 4. **Sets the Worker secrets.** Webhook secret, App ID, App private key, runner owner, and runner repo name.
 5. **Sets the Actions secrets.** `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY` in the runner repo.
-6. **Opens the install page.** Choose your organization and install it on all repositories (or at least include `osv-pulse-runner`). Press Enter in the terminal when done.
+6. **Opens the install page.** Choose your organization and install it on all repositories, or select both `osv-pulse-runner` and each repository you want to scan. Press Enter in the terminal when done.
 7. **Saves local state** to `~/.config/osv-pulse/setup.json` with permissions `0600`.
 8. **Runs the doctor checks.**
 
@@ -78,7 +78,7 @@ make bootstrap ARGS="--app-name osv-pulse-staging --yes"
 make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"
 ```
 
-`--worker-url` skips deployment and uses an existing Worker. `--yes` skips the confirmation prompt.
+`--worker-url` skips deployment and uses the supplied URL for the webhook. Bootstrap uploads secrets to the Worker configured in `worker/wrangler.toml`, so that configuration must point to the Worker at the supplied URL. `--yes` skips the confirmation prompt.
 
 If the browser callback fails, the script asks you to paste the code from the redirect URL. The whole App manifest handshake must finish within one hour.
 
@@ -104,11 +104,11 @@ PASS  Runner secrets: both Actions secrets are set
 PASS  Worker secrets: all five Worker secrets are set
 ```
 
-Each failure line tells you the fix. Re-running `make bootstrap` is safe and will correct most problems.
+Use the check results to diagnose setup. Bootstrap registers a new App and initializes the runner repository. To repair an existing setup, update the affected settings and run `make doctor` again.
 
 ## 5. Try it
 
-Open a pull request in a repository where the App is installed. Within a minute or two you should see:
+Open a pull request in a repository where the App is installed. The same runner serves repositories with different languages, as long as OSV-Scanner recognizes their dependency manifests or lockfiles. Each repository can optionally set its own policy in `.osv-pulse.yml`. Within a minute or two you should see:
 
 - an `osv-pulse` check on the pull request
 - one summary comment in the conversation, updated on each push
@@ -145,6 +145,6 @@ The App has `Contents: Read & write` instead of read-only. The Worker needs writ
 | Callback never arrives | Paste the code from the redirect URL when asked. |
 | `App is not installed on <owner>` | Install from the URL the script printed, then press Enter again. |
 | `app_not_installed_on_runner` in Worker logs | The App installation must include the runner repo. Reinstall with that repo selected. |
-| Webhook signature check fails | Re-run `make bootstrap` so the App and Worker get the same secret. |
-| No check appears on the PR | Confirm the App is installed on that repository and that the branch protection rule requires `osv-pulse`. Check the runner's Actions tab. |
+| Webhook signature check fails | Check Worker reachability and confirm that the Worker, App, and local setup state use the same webhook secret. |
+| No check appears on the PR | Confirm the App is installed on that repository. Check the runner's Actions tab for the scan. |
 | No PR comment appears | The App needs `Issues: Read & write`, and `on.pull_request.comment` must be `true`. |

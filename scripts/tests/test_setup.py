@@ -1,15 +1,25 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from bootstrap import build_manifest  # noqa: E402
+from bootstrap import build_manifest, copy_runner_files  # noqa: E402
 from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, hide_secrets  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
+    def test_exported_runner_contains_workflow_dependencies_and_entry_point(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exported = Path(directory)
+            copy_runner_files(exported)
+            workflow = (exported / ".github/workflows/runner.yml").read_text()
+            for path in ("osv_pulse/requirements.txt", "osv_pulse/main.py"):
+                self.assertTrue((exported / path).is_file(), path)
+                self.assertIn(f"osv-pulse-scripts/{path}", workflow)
+
     def test_manifest_has_the_right_permissions_and_events(self):
         manifest = build_manifest(
             "osv-pulse",

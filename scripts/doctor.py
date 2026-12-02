@@ -96,14 +96,14 @@ def check_all() -> list[dict[str, str]]:
     except Exception as exc:
         signed_status = 0
         signed_body = {"error": str(exc)}
-    signed_ok = signed_status == 200 and signed_body.get("ok") is True
+    signed_ok = signed_status == 200 and isinstance(signed_body, dict) and signed_body.get("ok") is True
     results.append(
         result(
             "Webhook signature",
             "PASS" if signed_ok else "FAIL",
             "the Worker accepts a correctly signed payload"
             if signed_ok
-            else f"HTTP {signed_status}: {signed_body}. The webhook secret in the App and in the Worker differ; re-run make bootstrap.",
+            else f"HTTP {signed_status}. Check Worker reachability and the saved webhook secret.",
         )
     )
 
@@ -144,14 +144,8 @@ def check_all() -> list[dict[str, str]]:
         )
     )
 
-    if installation and installation.get("repository_selection") == "selected":
-        status, repos = api_with_token(
-            "GET", f"/app/installations/{installation['id']}/repositories", jwt
-        )
-        names = {str(item.get("name", "")).lower() for item in repos} if isinstance(repos, list) else set()
-    else:
-        names = set()
-    included = not installation or installation.get("repository_selection") == "all" or repo.lower() in names
+    status, _ = api_with_token("GET", f"/repos/{quote(owner)}/{quote(repo)}/installation", jwt)
+    included = status == 200
     results.append(
         result(
             "Runner repo access",
@@ -171,15 +165,15 @@ def check_all() -> list[dict[str, str]]:
             "PASS" if private_ok else "FAIL",
             f"{owner}/{repo} exists and is private"
             if private_ok
-            else f"{owner}/{repo} is missing or public. Re-run make bootstrap.",
+            else f"Confirm {owner}/{repo} exists, is private, and is accessible to gh.",
         )
     )
 
     files_ok = True
     missing_files: list[str] = []
-    for path in (".github/workflows/runner.yml", "osv_pulse/main.py", "requirements.txt"):
+    for path in (".github/workflows/runner.yml", "osv_pulse/main.py", "osv_pulse/requirements.txt"):
         status, _ = gh_api("GET", f"/repos/{owner}/{repo}/contents/{quote(path)}")
-        if status != 200:
+        if status != 0:
             files_ok = False
             missing_files.append(path)
     results.append(
@@ -188,7 +182,7 @@ def check_all() -> list[dict[str, str]]:
             "PASS" if files_ok else "FAIL",
             "workflow and scanner code are present"
             if files_ok
-            else f"missing: {', '.join(missing_files)}. Re-run make bootstrap.",
+            else f"missing or unreadable: {', '.join(missing_files)}. Check the runner's default branch.",
         )
     )
 
@@ -201,7 +195,7 @@ def check_all() -> list[dict[str, str]]:
             "PASS" if not missing_secrets else "FAIL",
             "both Actions secrets are set"
             if not missing_secrets
-            else f"missing: {', '.join(sorted(missing_secrets))}. Re-run make bootstrap.",
+            else f"missing or unreadable: {', '.join(sorted(missing_secrets))}. Check the runner's Actions secrets.",
         )
     )
 
@@ -216,7 +210,7 @@ def check_all() -> list[dict[str, str]]:
             "PASS" if not missing_worker else "FAIL",
             "all five Worker secrets are set"
             if not missing_worker
-            else f"missing or unreadable: {', '.join(sorted(missing_worker))}. Re-run make bootstrap.",
+            else f"missing or unreadable: {', '.join(sorted(missing_worker))}. Check the configured Worker's secrets.",
         )
     )
 
