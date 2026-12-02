@@ -1,38 +1,28 @@
 # Quickstart
 
-This is the whole setup. Two browser clicks are yours; everything else is automated.
+Run setup from a local clone of **osv-pulse**. The GitHub App and private runner repository live in your GitHub account or organization. The webhook Worker lives in your Cloudflare account.
 
-## Before you start
+## 1. Choose where the GitHub App will live
 
-You need:
+In GitHub, choose your personal account or an organization where you can register and install GitHub Apps and create a private repository. Pick one target repository for your first scan. Sign in to the same GitHub account in the browser and the CLI. Organization owners may need to approve installation.
 
-- a GitHub account that can create repositories and register GitHub Apps in your organization
-- a Cloudflare account (the free tier is enough)
-- `git`, `python3` 3.10+, Node 20+, and `openssl`
-- [GitHub CLI](https://cli.github.com/) logged in with `repo` and `read:org` scopes
-- Wrangler logged in with `npx wrangler login` (from the `worker/` directory)
+Bootstrap opens the GitHub App registration form after it has the Cloudflare Worker URL to use as the webhook. You approve **Create GitHub App** and **Install** in your browser during that step.
 
-Check the first four:
+## 2. Prepare your computer
 
-```bash
-gh auth status
-python3 --version
-node --version
-openssl version
-```
+Install Git, Make, Python 3.10+, Node.js 20 or newer, OpenSSL, and the GitHub CLI. Sign in to Cloudflare in your browser so you can authorize Wrangler.
 
-## 1. Install the tools
-
-```bash
+```sh
+gh auth login
 git clone https://github.com/pmdnawaz1/osv-pulse.git
 cd osv-pulse
-make setup
 make worker-deps
+(cd worker && npx wrangler login)
 ```
 
-`make setup` creates `.venv` and installs PyYAML. `make worker-deps` installs the Worker's npm packages.
+`make worker-deps` installs the Worker tooling using the lockfile. The optional local-development command `make setup` creates a Python virtual environment and is only needed for local scanner development.
 
-## 2. See the plan (optional)
+## 3. See the plan (optional)
 
 ```bash
 make bootstrap ARGS="--dry-run"
@@ -50,7 +40,7 @@ Nothing is changed. It prints exactly what will happen:
   - write ~/.config/osv-pulse/setup.json and run make doctor
 ```
 
-## 3. Run the bootstrap
+## 4. Create and install the GitHub App
 
 ```bash
 make bootstrap
@@ -82,7 +72,7 @@ make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"
 
 If the browser callback fails, the script asks you to paste the code from the redirect URL. The whole App manifest handshake must finish within one hour.
 
-## 4. Check the setup
+## 5. Check the setup
 
 ```bash
 make doctor
@@ -106,7 +96,7 @@ PASS  Worker secrets: all five Worker secrets are set
 
 Use the check results to diagnose setup. Bootstrap registers a new App and initializes the runner repository. To repair an existing setup, update the affected settings and run `make doctor` again.
 
-## 5. Try it
+## 6. Try it
 
 Open a pull request in a repository where the App is installed. The same runner serves repositories with different languages, as long as OSV-Scanner recognizes their dependency manifests or lockfiles. Each repository can optionally set its own policy in `.osv-pulse.yml`. Within a minute or two you should see:
 
@@ -122,6 +112,8 @@ GITHUB_WEBHOOK_SECRET=<your-secret> \
 ```
 
 The secret is in `~/.config/osv-pulse/setup.json` if you need it again.
+
+For manual setup, run `openssl rand -hex 32` and use the same generated value in the GitHub App’s **Webhook secret** field and the Worker’s `GITHUB_WEBHOOK_SECRET` secret. Bootstrap configures this automatically. For an existing deployment, sign test deliveries with its current secret.
 
 If you want to see the scanner working before any of this, skip to [Local scans](README.md#run-it-locally).
 

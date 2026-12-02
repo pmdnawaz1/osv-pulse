@@ -1,7 +1,11 @@
 # Copy to .dev.vars for `wrangler dev`. Never commit real values.
 
-GITHUB_WEBHOOK_SECRET=local-development-secret
+# Generate a value with: openssl rand -hex 32
+# For GitHub webhook deliveries, use the same value in the App's Webhook secret setting.
+GITHUB_WEBHOOK_SECRET=replace-with-generated-secret
 GITHUB_APP_ID=123456
+# Download the private key from the GitHub App and convert it with:
+# openssl pkcs8 -topk8 -nocrypt -in github-app.pem -out github-app.pkcs8.pem
 GITHUB_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nreplace-me\n-----END PRIVATE KEY-----\n"
 RUNNER_OWNER=your-org-or-username
 RUNNER_REPO=osv-pulse-runner

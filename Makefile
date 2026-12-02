@@ -10,7 +10,7 @@ setup: ## Create local config files and a Python virtual environment
 	bash scripts/setup.sh
 
 worker-deps: ## Install the Worker's npm packages
-	cd worker && npm install
+	cd worker && npm ci
 
 worker-dev: ## Start the Worker locally
 	cd worker && npm run dev

@@ -64,7 +64,6 @@ Setup is one command. See the [QUICKSTART](QUICKSTART.md) for the exact steps an
 ```bash
 git clone https://github.com/pmdnawaz1/osv-pulse.git
 cd osv-pulse
-make setup
 make worker-deps
 make bootstrap
 make doctor
@@ -196,15 +195,20 @@ The local command uses the repository's own `.osv-pulse.yml`. `--config` replace
 ### Run the Worker locally
 
 ```bash
-cp worker/.dev.vars.example worker/.dev.vars   # then edit the values
+cp worker/.dev.vars.example worker/.dev.vars
+openssl rand -hex 32
+```
+
+Paste the generated value into `GITHUB_WEBHOOK_SECRET` in `worker/.dev.vars`. For actual GitHub deliveries, use the same value in the GitHub App’s **Webhook secret** field. Bootstrap sets the deployed secret automatically.
+
+```bash
 make worker-dev
 ```
 
 In a second terminal:
 
 ```bash
-GITHUB_WEBHOOK_SECRET=local-development-secret \
-  scripts/send-test-webhook.sh http://127.0.0.1:8787
+scripts/send-test-webhook.sh http://127.0.0.1:8787
 ```
 
 The Worker only forwards valid signatures. If you see `invalid_signature`, check that the secret in `.dev.vars` matches the one used by `send-test-webhook.sh`.

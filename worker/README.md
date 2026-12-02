@@ -40,16 +40,21 @@ One non-secret variable lives in `wrangler.toml`: `DISPATCH_EVENT_TYPE` (default
 ## Local development
 
 ```bash
-npm install
-cp .dev.vars.example .dev.vars   # edit values
+npm ci
+cp .dev.vars.example .dev.vars
+openssl rand -hex 32
+```
+
+Paste the generated value into `GITHUB_WEBHOOK_SECRET` in `.dev.vars`. If the Worker receives real GitHub deliveries, use the same value in the App’s **Webhook secret** field. Get the private key from the GitHub App and convert it to PKCS#8 before adding it to `.dev.vars`.
+
+```bash
 npm run dev
 ```
 
 Then, from the repository root:
 
 ```bash
-GITHUB_WEBHOOK_SECRET=local-development-secret \
-  scripts/send-test-webhook.sh http://127.0.0.1:8787
+scripts/send-test-webhook.sh http://127.0.0.1:8787
 ```
 
 `GET /health` returns a small JSON response. Any other GET returns `405`.

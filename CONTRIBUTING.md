@@ -35,6 +35,8 @@ That runs the TypeScript type checker and both test suites. If you changed the W
 
 ## Trying a change end to end
 
+Generate a local webhook secret with `openssl rand -hex 32` and paste it into `GITHUB_WEBHOOK_SECRET` in `worker/.dev.vars`. The test script reads it from that file.
+
 ```bash
 make worker-dev
 ```
@@ -42,8 +44,7 @@ make worker-dev
 In another terminal:
 
 ```bash
-GITHUB_WEBHOOK_SECRET=local-development-secret \
-  scripts/send-test-webhook.sh http://127.0.0.1:8787
+scripts/send-test-webhook.sh http://127.0.0.1:8787
 ```
 
 For the runner, use the local CLI against a test repository:
