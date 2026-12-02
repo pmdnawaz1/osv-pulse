@@ -7,11 +7,19 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from bootstrap import CallbackHandler, build_manifest, copy_runner_files, wait_for_code  # noqa: E402
+from bootstrap import CallbackHandler, build_manifest, copy_runner_files, set_runner_secrets, wait_for_code  # noqa: E402
 from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupError, hide_secrets  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
+    def test_runner_secrets_are_passed_to_gh_on_stdin(self):
+        key = "-----BEGIN RSA PRIVATE KEY-----\nexample\n-----END RSA PRIVATE KEY-----\n"
+        with patch("bootstrap.run") as run:
+            set_runner_secrets("acme", "runner", "123", key)
+        self.assertEqual(run.call_count, 2)
+        run.assert_any_call(["gh", "secret", "set", "OSV_PULSE_APP_ID", "-R", "acme/runner"], input_text="123")
+        run.assert_any_call(["gh", "secret", "set", "OSV_PULSE_PRIVATE_KEY", "-R", "acme/runner"], input_text=key)
+
     def test_exported_runner_contains_workflow_dependencies_and_entry_point(self):
         with tempfile.TemporaryDirectory() as directory:
             exported = Path(directory)

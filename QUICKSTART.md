@@ -129,6 +129,17 @@ The App has `Contents: Read & write` instead of read-only. The Worker needs writ
 
 ## Troubleshooting
 
+### Bootstrap stopped while setting Actions secrets
+
+If bootstrap reports that the Worker secrets were set before stopping, you can finish using the existing App and runner repository. In the App's GitHub settings, generate and download an additional private key. Keep the original key active because the Worker uses it. From your terminal, set the two runner secrets using the existing App ID and the path to the downloaded key:
+
+```bash
+printf '%s' 'YOUR_APP_ID' | gh secret set OSV_PULSE_APP_ID -R OWNER/RUNNER_REPO
+gh secret set OSV_PULSE_PRIVATE_KEY -R OWNER/RUNNER_REPO < /path/to/downloaded-key.pem
+```
+
+In GitHub, install the App on the runner and your target repository, then open a test PR. The interrupted run may have stopped before saving the local setup file that `make doctor` requires.
+
 | Problem | Fix |
 | --- | --- |
 | `gh: not authenticated` | Run `gh auth login` with `repo` and `read:org`. |

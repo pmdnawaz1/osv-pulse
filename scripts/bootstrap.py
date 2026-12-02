@@ -147,18 +147,8 @@ def set_worker_secrets(values: dict[str, str]) -> None:
 
 def set_runner_secrets(owner: str, repo: str, app_id: str, private_key: str) -> None:
     full = f"{owner}/{repo}"
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as handle:
-        handle.write(str(app_id))
-        id_path = handle.name
-    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as handle:
-        handle.write(private_key)
-        key_path = handle.name
-    try:
-        run(["gh", "secret", "set", "OSV_PULSE_APP_ID", "-R", full, "--body-file", id_path])
-        run(["gh", "secret", "set", "OSV_PULSE_PRIVATE_KEY", "-R", full, "--body-file", key_path])
-    finally:
-        Path(id_path).unlink(missing_ok=True)
-        Path(key_path).unlink(missing_ok=True)
+    run(["gh", "secret", "set", "OSV_PULSE_APP_ID", "-R", full], input_text=app_id)
+    run(["gh", "secret", "set", "OSV_PULSE_PRIVATE_KEY", "-R", full], input_text=private_key)
 
 
 def copy_runner_files(destination: Path) -> None:
