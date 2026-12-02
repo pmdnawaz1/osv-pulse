@@ -1,13 +1,14 @@
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from bootstrap import build_manifest, copy_runner_files  # noqa: E402
-from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, hide_secrets  # noqa: E402
+from bootstrap import CallbackHandler, build_manifest, copy_runner_files, wait_for_code  # noqa: E402
+from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupError, hide_secrets  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
@@ -26,7 +27,6 @@ class SetupTests(unittest.TestCase):
             "https://osv-pulse.example.workers.dev",
             "https://github.com/acme/osv-pulse-runner",
             "http://127.0.0.1:1234/callback",
-            "state-value",
         )
         self.assertEqual(manifest["name"], "osv-pulse")
         self.assertEqual(manifest["hook_attributes"]["url"], "https://osv-pulse.example.workers.dev")
@@ -34,6 +34,21 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(manifest["default_permissions"], REQUIRED_APP_PERMISSIONS)
         self.assertEqual(set(manifest["default_events"]), REQUIRED_APP_EVENTS)
         self.assertFalse(manifest["public"])
+        self.assertNotIn("state", manifest)
+
+    def test_callback_requires_matching_state(self):
+        with patch.object(CallbackHandler, "code", "temporary-code"):
+            for state in (None, "other-state", "expected-state"):
+                with self.subTest(state=state), patch.object(CallbackHandler, "state", state):
+                    if state == "expected-state":
+                        self.assertEqual(wait_for_code("expected-state"), "temporary-code")
+                    else:
+                        with self.assertRaises(SetupError):
+                            wait_for_code("expected-state")
+
+    def test_manual_fallback_accepts_full_redirect_with_matching_state(self):
+        with patch("builtins.input", return_value="http://127.0.0.1/callback?code=test&state=expected"):
+            self.assertEqual(wait_for_code("expected", timeout=0), "test")
 
     def test_secrets_are_hidden_in_error_messages(self):
         import setup_common

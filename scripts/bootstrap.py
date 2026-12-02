@@ -44,8 +44,8 @@ class CallbackHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query)
         if parsed.path == "/callback" and "code" in query:
-            CallbackHandler.code = query["code"][0]
             CallbackHandler.state = query.get("state", [None])[0]
+            CallbackHandler.code = query["code"][0]
             self.send_response(200)
             self.send_header("content-type", "text/html; charset=utf-8")
             self.end_headers()
@@ -73,19 +73,25 @@ def open_browser_page(url: str) -> None:
         print(f"Open this page manually:\n  {url}", flush=True)
 
 
-def wait_for_code(timeout: int = 300) -> str:
+def wait_for_code(expected_state: str, timeout: int = 300) -> str:
     deadline = time.time() + timeout
     while not CallbackHandler.code and time.time() < deadline:
         time.sleep(0.25)
     if not CallbackHandler.code:
         print("\nThe browser callback did not arrive within five minutes.")
-        code = input("Paste the code from the redirect URL: ").strip()
+        redirect = input("Paste the full redirect URL: ").strip()
+        query = parse_qs(urlparse(redirect).query)
+        code = query.get("code", [""])[0]
+        state = query.get("state", [None])[0]
     else:
         code = CallbackHandler.code
+        state = CallbackHandler.state
+    if not code or state != expected_state:
+        raise SetupError("the redirect must contain a code and the matching state; run bootstrap again")
     return code
 
 
-def build_manifest(app_name: str, worker_url: str, project_url: str, redirect_url: str, state: str) -> dict:
+def build_manifest(app_name: str, worker_url: str, project_url: str, redirect_url: str) -> dict:
     return {
         "name": app_name,
         "url": project_url,
@@ -100,7 +106,6 @@ def build_manifest(app_name: str, worker_url: str, project_url: str, redirect_ur
             "issues": "write",
         },
         "default_events": ["pull_request", "push"],
-        "state": state,
     }
 
 
@@ -113,7 +118,6 @@ def register_app(manifest: dict, app_owner: str, state: str) -> dict:
     form = f"""<!doctype html><html><body>
 <form id="f" action="{html.escape(action)}?state={html.escape(state)}" method="post">
 <input type="hidden" name="manifest" value="{html.escape(json.dumps(manifest))}">
-<input type="hidden" name="state" value="{html.escape(state)}">
 </form><script>document.getElementById('f').submit()</script>
 <p>Opening GitHub…</p></body></html>"""
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False) as handle:
@@ -123,9 +127,7 @@ def register_app(manifest: dict, app_owner: str, state: str) -> dict:
     open_browser_page(Path(page).as_uri())
     print(f"If it did not open: {Path(page).as_uri()}", flush=True)
 
-    code = wait_for_code()
-    if CallbackHandler.state and CallbackHandler.state != state:
-        raise SetupError("the callback state did not match; please run bootstrap again")
+    code = wait_for_code(state)
     status, app = api_with_token("POST", f"/app-manifests/{quote(code)}/conversions")
     if status != 201 or not isinstance(app, dict) or not app.get("pem"):
         raise SetupError(f"app conversion failed: HTTP {status} {hide_secrets(str(app))[:500]}")
@@ -287,7 +289,7 @@ def main() -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     state = secrets.token_hex(16)
     redirect_url = f"http://127.0.0.1:{server.server_address[1]}/callback"
-    manifest = build_manifest(app_name, worker_url, project_url, redirect_url, state)
+    manifest = build_manifest(app_name, worker_url, project_url, redirect_url)
     try:
         app = register_app(manifest, app_owner, state)
     finally:

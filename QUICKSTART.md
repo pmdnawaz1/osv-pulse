@@ -70,7 +70,7 @@ make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"
 
 `--worker-url` skips deployment and uses the supplied URL for the webhook. Bootstrap uploads secrets to the Worker configured in `worker/wrangler.toml`, so that configuration must point to the Worker at the supplied URL. `--yes` skips the confirmation prompt.
 
-If the browser callback fails, the script asks you to paste the code from the redirect URL. The whole App manifest handshake must finish within one hour.
+If the browser callback fails, paste the full redirect URL into the terminal when prompted. The whole App manifest handshake must finish within one hour.
 
 ## 5. Check the setup
 
@@ -134,7 +134,7 @@ The App has `Contents: Read & write` instead of read-only. The Worker needs writ
 | `gh: not authenticated` | Run `gh auth login` with `repo` and `read:org`. |
 | `wrangler: not authenticated` | Run `npx wrangler login` from `worker/`. |
 | Name already taken | Re-run with `--app-name osv-pulse-<something>`. |
-| Callback never arrives | Paste the code from the redirect URL when asked. |
+| Callback never arrives | Paste the full redirect URL from the browser address bar when asked. |
 | `App is not installed on <owner>` | Install from the URL the script printed, then press Enter again. |
 | `app_not_installed_on_runner` in Worker logs | The App installation must include the runner repo. Reinstall with that repo selected. |
 | Webhook signature check fails | Check Worker reachability and confirm that the Worker, App, and local setup state use the same webhook secret. |
