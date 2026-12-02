@@ -1,91 +1,31 @@
 # osv-pulse
 
-**Check your dependencies for known vulnerabilities on every pull request — without adding a workflow file to every repository.**
+**Dependency checks for multiple GitHub repositories from one GitHub App.**
 
-`osv-pulse` is one GitHub App plus one small Cloudflare Worker and one private GitHub Actions repository. Install the app on your organization and every repository gets dependency checks on pull requests. There is nothing to copy into each project, and no server to keep running.
+Install the App on the repositories you want to scan. A Cloudflare Worker receives GitHub events, and one private GitHub Actions runner uses OSV-Scanner to scan dependency files. Each target repository can set its own policy without adding a workflow file. [OSV-Scanner](https://github.com/google/osv-scanner)
 
-The actual scanning is done by [Google's OSV-Scanner](https://github.com/google/osv-scanner).
+## Get started
 
----
+1. From your local **osv-pulse** checkout, sign in to GitHub and Cloudflare and run `make bootstrap`. It prepares the Worker, GitHub App, and private runner. Follow the prompts in GitHub when asked. [Setup instructions](QUICKSTART.md#1-prepare-your-computer)
+2. Open a PR in a **target repository** where the App is installed. A small README change is enough. Look under **Checks → osv-pulse** for the result and **Conversation** for the summary comment. [First-scan walkthrough](QUICKSTART.md#3-run-your-first-scan)
+3. For logs or downloadable reports, open **Actions** in the **private runner repository**, usually `osv-pulse-runner`. [Runner guide](runner/README.md)
 
-## What you get
+Choose **All repositories** on the GitHub App installation to cover new repos in the same account automatically. With selected access, add new repos through the existing installation settings.
 
-- **One install, every repository.** Install the GitHub App once. New repositories are covered automatically.
-- **Checks and a PR comment where you already work.** Results appear as a GitHub check on the pull request, as a summary comment in the conversation, and as comments on the exact line of the lockfile when OSV-Scanner can provide one. The summary comment is updated on each push instead of creating a new one every time.
-- **No noise about old problems.** By default a pull request only fails if it introduces a vulnerability that was not there before.
-- **Rules per repository.** Add an optional `.osv-pulse.yml` to change triggers, set a severity level, or ignore a specific advisory for a limited time.
-- **Nothing runs from your project.** Only dependency files are read. No install scripts, no build steps, no code from the repository is executed.
-- **Very low running cost.** The Worker has no server to manage and the scan job only runs when something happens.
+## Update an existing installation
 
----
+| What you want to do | Command from the osv-pulse checkout |
+| --- | --- |
+| Diagnose setup or permissions | `make doctor` |
+| Update the runner | `make update-runner`, then merge its PR in the private runner |
+| Update the Cloudflare Worker | `make deploy` |
+| Reconnect or repair an existing App | `make bootstrap` with the same setup |
+
+The Worker and runner share a release number. After the release-check workflow is installed, the private runner checks daily and opens a GitHub issue when an update is available. [Versions and release notifications](QUICKSTART.md#versions-and-release-notifications)
 
 ## How it works
 
-```
-  Pull request / push / merge
-             |
-             v
-     +-------------------+
-     | Cloudflare Worker |   Checks the webhook signature and
-     |  (this repo,      |   forwards the important details to
-     |   worker/)        |   one runner repository.
-     +---------+---------+
-               |
-               |  repository_dispatch
-               v
-     +-------------------+
-     | Private runner    |   Checks out the commit, reads
-     | repository        |   .osv-pulse.yml, runs OSV-Scanner,
-     | (runner/)         |   and publishes a check.
-     +---------+---------+
-               |
-               |  GitHub Checks API
-               v
-     +-------------------+
-     |   Pull request    |   Pass / fail check, summary table,
-     |   check + lines   |   and inline annotations.
-     +-------------------+
-```
-
-In more detail:
-
-1. GitHub sends a webhook when a pull request is opened or updated, when it is merged, or when code is pushed.
-2. The Worker checks the signature using your webhook secret. If it does not match, the request is rejected. It then sends a small JSON message to the runner repository.
-3. The runner job creates a GitHub token that only works for that one repository, checks out the commit, and reads its `.osv-pulse.yml` if there is one.
-4. For pull requests, the job also checks out the base commit and compares the two scans. Findings that already existed on the base commit are not counted.
-5. The job publishes a check with a summary table and up to 50 line annotations.
-
----
-
-## Set it up
-
-Run `make bootstrap` from your local clone of **osv-pulse**. It deploys the Worker, configures the GitHub App, prepares the private runner, sets the secrets, and runs the health checks. Start with the [Quickstart](QUICKSTART.md) to prepare your computer and sign in to GitHub and Cloudflare.
-
-```bash
-git clone https://github.com/pmdnawaz1/osv-pulse.git
-cd osv-pulse
-make worker-deps
-(cd worker && npx wrangler login)
-make bootstrap
-```
-
-For a fresh setup, approve **Create GitHub App** in the browser, then install the App on the private runner and the repositories you want to scan. For an existing App, choose **Use an existing GitHub App?** in bootstrap. At the private-key prompt, enter the downloaded file path, for example `~/Downloads/osv-pulse.private-key.pem`. See [how to reuse an existing App](QUICKSTART.md#reuse-an-existing-github-app).
-
-Bootstrap runs the same checks as `make doctor`. You can run `make doctor` again later to check the webhook signature, App installation, runner files, and secrets.
-
-Run `make bootstrap ARGS="--verbose"` to see tool progress, timings, and exit codes.
-
-Bootstrap saves App credentials in `~/.config/osv-pulse/setup.json` outside the checkout with permissions `0600`. It also configures Cloudflare Worker secrets and GitHub Actions secrets in the private runner. Git ignores local `*.pem` files and `worker/.dev.vars`. See [where bootstrap stores secrets](QUICKSTART.md#where-bootstrap-stores-secrets) for the full mapping.
-
-The App needs these permissions: `Contents: Read & write`, `Checks: Read & write`, `Pull requests: Read-only`, and `Issues: Read & write`. It subscribes to `Pull request` and `Push`.
-
-### Run your first scan
-
-Open a pull request in a **repository you want to scan** that has a supported dependency file, such as `package-lock.json`, `go.mod`, or `requirements.txt`. A small README edit is enough to trigger the scan. Look for **osv-pulse** in the PR’s **Checks** tab and the summary in **Conversation** if comments are enabled. If the check is missing, look for the scan run under **Actions** in the private runner repository. [First-scan walkthrough](QUICKSTART.md#6-run-your-first-scan)
-
-To try the scanner before setting anything up, run `make install-scanner` then `make local-scan ARGS="--repo /path/to/a/repo"`.
-
----
+**Target repo event → Cloudflare Worker → private runner → target repo check.** The Worker validates the GitHub signature and sends a small request to the runner. The runner checks out the target commit, reads its policy, and scans its dependency files. For PRs, it compares against the base commit by default. It publishes a check, can add inline annotations, and posts or updates a summary comment when it has permission. [Worker guide](worker/README.md)
 
 ## Configuration
 
@@ -98,7 +38,7 @@ Configuration is optional. Without a config file the defaults are:
 | PR summary comment | On, one comment updated on each push |
 | Direct pushes | Off |
 | Severity that fails a check | `HIGH` and above |
-| Block merging | Yes |
+| Policy fails the check on blocking findings | Yes. Require the check in GitHub to enforce it. |
 
 To change this, add `.osv-pulse.yml` to the root of a repository. Start by copying [`osv-pulse.example.yml`](osv-pulse.example.yml).
 
@@ -132,44 +72,42 @@ scan:
 
 ### When is a pull request blocked?
 
-Ready-to-copy presets are in [`templates/`](templates/README.md). A merge is blocked only
-when **all** of these hold:
+GitHub blocks a merge when it requires the `osv-pulse` check and the policy causes that check to fail. Ready-to-copy presets are available. [Policy templates](templates/README.md)
+
+For a PR vulnerability finding to fail the check:
 
 1. The `pull_request` trigger is enabled.
 2. The finding is counted — with `diff_only: true`, pre-existing findings are excluded, and `ignore_cves` removes matching advisories.
 3. Its severity is at or above `policy.fail_on_severity`. Advisories with no severity label count as blocking.
 4. `policy.block_merge: true`.
-5. Your branch protection rule requires the `osv-pulse` check to pass. Without that rule, the check can show as failed but GitHub still allows the merge.
 
 `block_merge: false` publishes a `neutral` check instead of a failing one, so nothing is blocked.
 
 ### A few things worth knowing
 
 - **New vs. all findings.** With `diff_only: true`, the runner scans the pull request commit and the base commit, then reports only findings that are not in the base scan. Set it to `false` if you want to see everything.
-- **PR comment.** `on.pull_request.comment: false` turns off the conversation comment. The check and the inline annotations are unaffected. If the App has not been granted `Issues: Read & write`, the runner logs a warning and skips the comment; it does not fail the check. The comment links to the runner job where `findings.csv` is uploaded as an artifact; viewing it requires access to the private runner repository.
+- **PR comment.** `on.pull_request.comment: false` turns off the conversation comment. The check and the inline annotations are unaffected. If the installed App lacks **Issues: Read and write**, GitHub can reject the comment. The runner logs the error and keeps the check result. The comment links to the runner job where `findings.csv` is uploaded as an artifact; viewing it requires access to the private runner repository.
 - **Severity levels.** A finding blocks the check when its severity is at or above `fail_on_severity`. Use `NONE` to report findings without ever blocking. If a vulnerability has no usable severity label, it is treated as blocking so it is not missed.
 - **Warnings only.** `block_merge: false` publishes a `neutral` check instead of a failing one. The summary still lists everything that was found.
 - **Ignored advisories.** `ignore_cves` matches the advisory ID and all of its aliases, so you can list a `CVE-...` even if OSV reports it as a `GHSA-...`. An `expires` date is a safety net: after that date the ignore stops working. Dates use `YYYY-MM-DD`.
-- **Paths and excludes.** `scan.paths` accepts files or directories. Directories are searched recursively. `exclude_paths` entries are passed to OSV-Scanner as glob patterns; `test/**` also matches nested `test` directories.
-- **Line annotations.** GitHub receives at most 50 annotations per check. The summary always lists every finding.
+- **Paths and excludes.** `scan.paths` accepts files or directories. Directories are searched recursively. Use `exclude_paths` for directories such as `test/**` or `apps/archive/**`. `test/**` also excludes nested directories named `test`.
+- **Line annotations.** GitHub receives at most 50 annotations per check. The summary shows up to 25 findings. Download `findings.csv` from the runner artifact for the full reported set.
 
 There is a [JSON Schema](osv-pulse.schema.json) for editors. Add this to the top of a local copy if you want autocomplete:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/YOUR-ORG/osv-pulse/main/osv-pulse.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/pmdnawaz1/osv-pulse/main/osv-pulse.schema.json
 ```
 
 ---
 
 ## Run it locally
 
-Everything can be run on your own machine without GitHub.
+You can scan a checkout without setting up the GitHub App or Cloudflare Worker.
 
 ```bash
-make setup              # .dev.vars, Python virtual environment, PyYAML
-make install-scanner    # pinned osv-scanner binary in ./bin
-make worker-deps        # npm packages for the Worker
-make test               # all tests
+make setup
+make install-scanner
 ```
 
 ### Scan a repository
@@ -202,38 +140,7 @@ The local command uses the repository's own `.osv-pulse.yml`. `--config` replace
 
 ### Run the Worker locally
 
-Use `worker/.dev.vars.example` for local Worker development. Deployments use the secrets bootstrap configures in Cloudflare.
-
-```bash
-cp worker/.dev.vars.example worker/.dev.vars
-openssl rand -hex 32
-```
-
-Paste the generated value into `GITHUB_WEBHOOK_SECRET` in `worker/.dev.vars`. For actual GitHub deliveries, use the same value in the GitHub App’s **Webhook secret** field. Bootstrap sets the deployed secret automatically.
-
-```bash
-make worker-dev
-```
-
-In a second terminal:
-
-```bash
-scripts/send-test-webhook.sh http://127.0.0.1:8787
-```
-
-The Worker only forwards valid signatures. If you see `invalid_signature`, check that the secret in `.dev.vars` matches the one used by `send-test-webhook.sh`.
-
-### Send a webhook from GitHub during development
-
-[smee.io](https://smee.io) gives you a public URL that forwards requests to your machine:
-
-```bash
-npx smee -u https://smee.io/YOUR-CHANNEL -t http://127.0.0.1:8787
-```
-
-Use the smee URL as the App's webhook URL while developing.
-
----
+Use `worker/.dev.vars.example` and `make worker-dev` for local Worker testing. Bootstrap configures the deployed Worker in Cloudflare. [Local Worker setup](worker/README.md#local-development)
 
 ## Commands
 
@@ -241,6 +148,9 @@ Run `make help` to see this list in your terminal.
 
 | Command | What it does |
 | --- | --- |
+| `make bootstrap` | Set up or reconnect the GitHub App, Worker, and private runner |
+| `make doctor` | Check the saved setup, permissions, and signed ping |
+| `make update-runner` | Open a PR to update the private runner |
 | `make setup` | Create local config files and a Python environment |
 | `make install-scanner` | Download and verify a pinned OSV-Scanner binary |
 | `make worker-deps` | Install Worker npm packages |
@@ -270,33 +180,18 @@ The reports come from real OSV-Scanner runs against the fixtures. See
 ## Security notes
 
 - The Worker checks every webhook signature before doing anything else.
-- The token used by the runner is created for a single repository and expires when the job finishes.
+- The runner uses a short-lived token scoped to the target repository.
 - The runner never installs or builds code from the repository it scans. OSV-Scanner only reads lockfiles and manifests.
 - The OSV-Scanner binary is downloaded from the official release and checked against the published SHA-256 checksum.
 - Keep the runner repository private so scan summaries are not visible outside your organization.
 - The Worker signs a short-lived JWT with the App private key and mints a token scoped to the runner repository only. There is no long-lived personal access token.
-- The App has `Contents: Read & write` rather than read-only so the Worker can start the job and the runner can check out code. A stolen private key would allow writes, so it is kept in Worker secrets and a local `0600` file, never in git.
+- The App has **Contents: Read and write** so the Worker can start the job in the private runner. Protect the App key in Cloudflare, runner Actions secrets, and the local setup file. [Secret locations and Git ignore rules](QUICKSTART.md#where-bootstrap-stores-secrets)
 
 ---
 
 ## Troubleshooting
 
-| Symptom | Likely cause and fix |
-| --- | --- |
-| `invalid_signature` from the Worker | The webhook secret in the App and in `GITHUB_WEBHOOK_SECRET` differ. Re-sign with `scripts/send-test-webhook.sh` to confirm. |
-| Webhook times out or never arrives | Check the App's Webhook URL and recent deliveries in GitHub App settings. |
-| No check appears on the PR | Confirm the App is installed on that repository and that both `Pull request` and `Push` events are subscribed. Check the runner job in Actions. |
-| Check says "Scan skipped by configuration" | That trigger is disabled in the repository's `.osv-pulse.yml` (or the default for pushes). |
-| Runner fails at token creation | `OSV_PULSE_APP_ID` or `OSV_PULSE_PRIVATE_KEY` is missing or wrong in the runner repository. |
-| No PR comment appears | Check `on.pull_request.comment` and make sure the App has `Issues: Read & write`. The runner log says which one is missing. |
-| Runner says "missing or invalid headSha" | The webhook was not from GitHub, or it was edited. Re-install the App and let GitHub send a fresh event. |
-| `app_not_installed_on_runner` in Worker logs | The App is not installed on the account that owns the runner repo, or the installation excludes that repo. Run `make doctor`. |
-| "No dependency files were found" | The repo has no supported lockfile in the scanned paths, or `scan.paths` points somewhere else. |
-| Findings show as `UNKNOWN` severity | The advisory has no severity label we can read. They block by default; set `fail_on_severity: NONE` to change that. |
-
-`npx wrangler tail` shows Worker requests. The runner's Actions log prints the scan command output and the full summary.
-
----
+Start with `make doctor` in the local source checkout. If the PR has no check, open **Actions** in the private runner. If there is no run, find the PR event in **GitHub App settings → Advanced → Recent Deliveries** and read the response body. [Troubleshooting walkthrough](QUICKSTART.md#4-troubleshoot-a-scan)
 
 ## Project layout
 
@@ -304,15 +199,15 @@ The reports come from real OSV-Scanner runs against the fixtures. See
 worker/                  Cloudflare Worker (signature check + dispatch)
   src/                   Source files
   test/                  Unit tests
-runner/                  Files pushed to the private runner repository
-  .github/workflows/     The Actions workflow
+runner/                  Template files for the private runner repository
+  .github/workflows/     Scan and release-check workflows
   osv_pulse/             Config parsing, scanning, checks, local CLI
   tests/                 Unit tests
-scripts/                 bootstrap, doctor, local scans, sample webhooks
+scripts/                 Bootstrap, doctor, runner updates, and local scans
 examples/                Sample webhook payloads
 example-projects/        Test fixtures and generated findings
 templates/               Ready-to-copy policy files
-QUICKSTART.md            One-command setup guide
+QUICKSTART.md            Setup and operations guide
 osv-pulse.example.yml    Config file to copy into a repository
 osv-pulse.schema.json    Editor autocomplete schema
 ```

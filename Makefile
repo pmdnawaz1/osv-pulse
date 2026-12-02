@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 
 .PHONY: help setup worker-deps worker-dev worker-test runner-test test check \
-	install-scanner local-scan send-test-webhook example-findings bootstrap doctor deploy
+	install-scanner local-scan send-test-webhook example-findings bootstrap doctor deploy update-runner
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -47,6 +47,9 @@ bootstrap: ## Set up the Worker, GitHub App and runner repo
 
 doctor: ## Check the setup and explain how to fix failures
 	python3 scripts/doctor.py
+
+update-runner: ## Open a pull request to update the private runner
+	python3 scripts/update_runner.py $(ARGS)
 
 deploy: ## Deploy the Worker to Cloudflare
 	cd worker && npm run deploy

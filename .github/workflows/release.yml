@@ -1,0 +1,40 @@
+name: Publish osv-pulse release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'pmdnawaz1/osv-pulse'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check release version
+        env:
+          PYTHONPATH: runner
+        run: |
+          python3 - <<'PY'
+          import os
+          from osv_pulse.version import VERSION, stable_version
+          stable_version(VERSION)
+          if os.environ["GITHUB_REF_NAME"] != f"v{VERSION}":
+              raise SystemExit(f"Tag must match release.json (v{VERSION}).")
+          PY
+      - name: Publish release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

@@ -8,7 +8,7 @@ It does three things:
 2. Decides whether the event needs a scan (new/updated/merged pull request, or push).
 3. Sends a `repository_dispatch` event to the runner repository with the repository name, commit SHA, and trigger type.
 
-It does not read the target repository and does not store anything.
+The private runner reads the target repository and publishes the result. The Worker only routes the event. [Runner guide](../runner/README.md)
 
 ## Files
 
@@ -23,7 +23,7 @@ It does not read the target repository and does not store anything.
 
 ## Configuration
 
-Secrets (set with `wrangler secret put NAME`):
+Bootstrap uploads these values to Cloudflare:
 
 | Name | Meaning |
 | --- | --- |
@@ -35,7 +35,11 @@ Secrets (set with `wrangler secret put NAME`):
 
 `make bootstrap` sets all five. The Worker signs a JWT with the App key, finds the installation for the runner repository, and mints a token scoped to that repository before sending the dispatch.
 
-One non-secret variable lives in `wrangler.toml`: `DISPATCH_EVENT_TYPE` (default `osv-pulse-scan`). The runner workflow listens for this value.
+The deployed Worker and runner use `osv-pulse-scan` as the event name. If you change `DISPATCH_EVENT_TYPE` in `wrangler.toml`, update the event name in the runner workflow to match.
+
+## Update or check the deployed Worker
+
+From the source checkout, run `make deploy`. Open `https://YOUR-WORKER/health` to confirm the Worker responds and view its release version. For a signed probe that starts no scan, run `make doctor` from the checkout that ran bootstrap. To update the runner files separately, run `make update-runner` and merge the resulting PR.
 
 ## Local development
 
@@ -43,23 +47,23 @@ Run these commands from `worker/`. The template is for Wrangler's local runtime.
 
 ```bash
 npm ci
-cp .dev.vars.example .dev.vars
+test -f .dev.vars || (umask 077 && cat .dev.vars.example > .dev.vars)
 openssl rand -hex 32
 ```
 
-Paste the generated value into `GITHUB_WEBHOOK_SECRET` in `.dev.vars`. If the Worker receives real GitHub deliveries, use the same value in the App’s **Webhook secret** field. Get the private key from the GitHub App and convert it to PKCS#8 before adding it to `.dev.vars`.
+Paste the generated value into `GITHUB_WEBHOOK_SECRET` in `.dev.vars`. For a signed local ping, the other template values can stay as placeholders. For a full dispatch test, fill in the test App ID, its PKCS#8 PEM private key, and an installed test runner. If GitHub sends webhooks directly to your test setup, its webhook secret must match the value in `.dev.vars`.
 
 ```bash
 npm run dev
 ```
 
-Then, from the repository root:
+From the repository root in a second terminal, send a signed ping:
 
 ```bash
-scripts/send-test-webhook.sh http://127.0.0.1:8787
+scripts/send-test-webhook.sh http://127.0.0.1:8787 examples/pr-opened.json ping
 ```
 
-`GET /health` returns a small JSON response. Any other GET returns `405`.
+The ping returns `{"ok":true,"ignored":"ping"}`. The script's default event is `pull_request`, which tries to dispatch a scan. `GET /health` reports service status and release version.
 
 ## Checks and tests
 

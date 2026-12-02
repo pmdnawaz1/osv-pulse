@@ -13,6 +13,18 @@ from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupErr
 
 
 class SetupTests(unittest.TestCase):
+    def test_github_api_retries_connection_errors_for_reads_only(self):
+        import setup_common
+
+        with patch("setup_common.fetch_url", side_effect=[(0, "timeout"), (200, {})]) as fetch:
+            with patch("setup_common.time.sleep"):
+                self.assertEqual(setup_common.api_with_token("GET", "/app"), (200, {}))
+            self.assertEqual(fetch.call_count, 2)
+        with patch("setup_common.fetch_url", return_value=(0, "timeout")) as fetch:
+            self.assertEqual(setup_common.api_with_token("POST", "/example"), (0, "timeout"))
+            fetch.assert_called_once()
+        self.assertIn("timeout", setup_common.api_failure(0, "timeout"))
+
     def test_bootstrap_opens_approval_for_missing_installed_comment_permission(self):
         app = {"slug": "osv-pulse", "id": 123, "pem": "key"}
         url = "https://github.com/settings/installations/456"
@@ -65,6 +77,7 @@ class SetupTests(unittest.TestCase):
             exported = Path(directory)
             copy_runner_files(exported)
             workflow = (exported / ".github/workflows/runner.yml").read_text()
+            self.assertTrue((exported / ".github/workflows/check-release.yml").is_file())
             for path in ("osv_pulse/requirements.txt", "osv_pulse/main.py"):
                 self.assertTrue((exported / path).is_file(), path)
             self.assertIn("osv-pulse-scripts/osv_pulse/requirements.txt", workflow)

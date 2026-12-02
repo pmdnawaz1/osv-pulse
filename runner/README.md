@@ -9,7 +9,7 @@ Set up the service with `make bootstrap` from a local clone of the [osv-pulse so
 1. Pick a **target repository** included in the App installation with a dependency file such as `package-lock.json`, `go.mod`, or `requirements.txt`.
 2. Open a pull request there. A small README change is enough to trigger the PR scan.
 3. In the target PR, open **Checks** and look for **osv-pulse**. The **Conversation** tab shows a summary if PR comments are enabled. The default PR policy compares the head and base scans and reports new findings.
-4. In this runner repository, open **Actions → osv-pulse scan** and select the run for the target repository. Expand **Scan and publish the check** for the logs. The workflow keeps available reports in the **osv-pulse-results** artifact for 14 days. Depending on how far the scan got, it can contain `head.json`, `base.json`, and `findings.csv`.
+4. In this runner repository, open **Actions → osv-pulse scan** and select the run for the target repository. Expand **Scan and publish the check** for logs. Under **Artifacts**, download **osv-pulse-results**. The workflow retains available reports for 14 days. The archive can include `findings.csv`, `head.json`, `base.json`, and `head.sarif`.
 
 Set scan rules in an optional `.osv-pulse.yml` in the target repository. To enforce the check before merge, configure branch protection in that target repository. [Policy examples and branch protection](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#branch-protection)
 
@@ -33,12 +33,15 @@ The App installation must include this runner and every target repository. The w
 | No scan under **Actions** | Verify the App installation includes the runner and target, and that `.github/workflows/runner.yml` is on this repository’s default branch. Run `make doctor` from your local osv-pulse source checkout to check the Worker and installation. |
 | **Create an installation token** fails | Check that both Actions secrets belong to the same App and that it is installed on the target repository. |
 | Target or base checkout fails | Open the checkout step log and verify the App has access to the repository and the requested commit. |
-| A check appears without a summary comment | Check `on.pull_request.comment` in the target repo policy and the App’s **Issues: Read & write** permission. |
+| A check appears without a summary comment | Read the comment error in the run log. Check `on.pull_request.comment` in the target policy and run `make doctor` to verify the App installation's **Issues: Read and write** grant. |
+| A PR check says the push was skipped | A branch push and PR event can publish checks with the same name on the same commit. Look for the PR scan in **Actions** and read that run's result. |
 | The scan reports no dependency files | Check that the target commit contains a supported manifest or lockfile under the configured scan paths. |
 
-## How this repository is maintained
+## Update this runner
 
 - `.github/workflows/runner.yml` handles the `repository_dispatch` event `osv-pulse-scan`, checks out the target and PR base when applicable, verifies the OSV-Scanner download, and runs the scanner orchestration.
 - `osv_pulse/` contains the Python code and `requirements.txt` used by that workflow.
 
-Bootstrap reuses an existing runner with the required files on its default branch. To apply source updates to a runner that already exists, review and apply the updated workflow, Python files, and README to that runner repository. Local development and tests run from the osv-pulse source checkout. [Contributing guide](https://github.com/pmdnawaz1/osv-pulse/blob/main/CONTRIBUTING.md)
+Run `make update-runner` from the **osv-pulse source checkout**. Open the PR it prints, review the changes, and merge it **in this private runner**. Future scans use the merged version. Scan summaries show the runner version under **Scan details**. [Runner update instructions](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#update-an-existing-runner)
+
+The **Check for osv-pulse releases** workflow opens an issue here when a newer version is available. Run it manually from **Actions** to check immediately. [Release notifications](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#versions-and-release-notifications)

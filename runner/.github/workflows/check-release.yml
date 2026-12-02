@@ -1,0 +1,31 @@
+name: Check for osv-pulse releases
+
+on:
+  schedule:
+    - cron: '23 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: osv-pulse-release-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Notify about an available update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OSV_PULSE_WORKER_URL: ${{ vars.OSV_PULSE_WORKER_URL }}
+          OSV_PULSE_UPDATE_ASSIGNEES: ${{ vars.OSV_PULSE_UPDATE_ASSIGNEES }}
+        run: python3 -m osv_pulse.check_release

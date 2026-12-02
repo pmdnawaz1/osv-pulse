@@ -1,6 +1,6 @@
 # Policy templates
 
-Copy one of these to the root of a repository as `.osv-pulse.yml`.
+Copy one of these to the root of the **repository you want to scan** as `.osv-pulse.yml`. The private runner reads that policy when it scans the target commit.
 
 | Template | What it does |
 | --- | --- |
@@ -18,7 +18,7 @@ All of these must be true:
 3. The finding is at or above `policy.fail_on_severity`. Findings with no severity
    label are treated as blocking.
 4. `policy.block_merge: true`.
-5. Your branch protection rule requires the `osv-pulse` check to pass.
+5. A branch protection rule or ruleset in the target repository requires the `osv-pulse` check to pass.
 
 If step 5 is not set, the check can fail but GitHub will still allow the merge. A
 `neutral` conclusion (from `block_merge: false`) does not block.

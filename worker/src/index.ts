@@ -2,6 +2,7 @@ import { dispatchScan } from "./lib/dispatch";
 import { classifyEvent } from "./lib/events";
 import { verifyWebhookSignature } from "./lib/signature";
 import type { Env } from "./types";
+import release from "../../runner/osv_pulse/release.json";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -28,7 +29,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, service: "osv-pulse" });
+      return json({ ok: true, service: "osv-pulse", version: release.version });
     }
 
     if (request.method !== "POST") {

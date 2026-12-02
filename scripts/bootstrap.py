@@ -30,6 +30,7 @@ from setup_common import (  # noqa: E402
     SetupError,
     WORKER_DIR,
     account_type,
+    api_failure,
     api_with_token,
     app_jwt,
     deploy_worker,
@@ -166,7 +167,7 @@ def use_existing_app(app_owner: str, worker_url: str, saved: dict | None) -> dic
     SECRET_VALUES.extend((private_key, webhook_secret))
     status, app = api_with_token("GET", "/app", app_jwt(app_id, private_key))
     if status != 200 or not isinstance(app, dict):
-        raise SetupError(f"could not authenticate the existing App: HTTP {status}")
+        raise SetupError(f"could not authenticate the existing App: {api_failure(status, app)}")
     if str(app.get("id")) != app_id or (app.get("owner") or {}).get("login", "").lower() != app_owner.lower():
         raise SetupError(f"the credentials must belong to App {app_id} owned by {app_owner}")
     return {**app, "pem": private_key, "webhook_secret": webhook_secret}
@@ -182,6 +183,7 @@ def copy_runner_files(destination: Path) -> None:
     source = ROOT / "runner"
     (destination / ".github" / "workflows").mkdir(parents=True)
     shutil.copy2(source / ".github" / "workflows" / "runner.yml", destination / ".github" / "workflows")
+    shutil.copy2(source / ".github" / "workflows" / "check-release.yml", destination / ".github" / "workflows")
     shutil.copytree(source / "osv_pulse", destination / "osv_pulse", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(source / "README.md", destination)
 
@@ -244,7 +246,7 @@ def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> 
     path = f"/repos/{quote(owner)}/{quote(repo)}/installation"
     status, registration = api_with_token("GET", "/app", jwt)
     if status != 200 or not isinstance(registration, dict):
-        raise SetupError(f"could not read GitHub App permissions: HTTP {status}")
+        raise SetupError(f"could not read GitHub App permissions: {api_failure(status, registration)}")
     if missing_app_permissions(registration.get("permissions") or {}):
         account = registration.get("owner") or {}
         prefix = (
@@ -262,7 +264,7 @@ def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> 
 
     status, installation = api_with_token("GET", path, jwt)
     if status not in (200, 404):
-        raise SetupError(f"could not read the runner's App installation: HTTP {status}")
+        raise SetupError(f"could not read the runner's App installation: {api_failure(status, installation)}")
     if status == 200 and isinstance(installation, dict):
         if not missing_app_permissions(installation.get("permissions") or {}):
             return
@@ -278,7 +280,7 @@ def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> 
 
     status, installation = api_with_token("GET", path, jwt)
     if status != 200 or not isinstance(installation, dict):
-        raise SetupError(f"could not verify App access to {owner}/{repo}: HTTP {status}")
+        raise SetupError(f"could not verify App access to {owner}/{repo}: {api_failure(status, installation)}")
     missing = missing_app_permissions(installation.get("permissions") or {})
     if missing:
         required = ", ".join(f"{name} ({level})" for name, (_, level) in sorted(missing.items()))
@@ -329,6 +331,7 @@ def main() -> int:
             f"initialize or reuse the private runner repository {owner}/{repo}",
             "set the Worker secrets: " + ", ".join(sorted(REQUIRED_WORKER_SECRETS)),
             "set the runner Actions secrets: OSV_PULSE_APP_ID, OSV_PULSE_PRIVATE_KEY",
+            "set the runner Actions variable OSV_PULSE_WORKER_URL for update notices",
             "open the App install page and verify the installation",
             "run make doctor",
         ]:
@@ -407,8 +410,9 @@ def main() -> int:
     print("  Deployed Worker secrets set in Cloudflare.")
     print("  For local Worker development, configure worker/.dev.vars from worker/.dev.vars.example.")
 
-    step(5, "Set the runner Actions secrets")
+    step(5, "Configure the runner's GitHub Actions settings")
     set_runner_secrets(owner, repo, app_id, private_key)
+    run(["gh", "variable", "set", "OSV_PULSE_WORKER_URL", "-R", f"{owner}/{repo}"], input_text=worker_url)
     print("  Actions secrets set")
 
     step(6, "Install the GitHub App")

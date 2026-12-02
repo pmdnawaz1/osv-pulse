@@ -20,6 +20,7 @@ from .github_client import GitHubClient
 from .models import Finding
 from .report import render_csv
 from .scanner import Scanner
+from .version import VERSION
 
 COMMENT_MARKER = "<!-- osv-pulse:managed-comment -->"
 
@@ -97,6 +98,7 @@ def render_summary(
             f"- Fail at: `{config.fail_on_severity}`"
             + (" (warnings only)" if not config.block_merge else ""),
             f"- Config: `{config.config_file or 'defaults (no .osv-pulse.yml)'}`",
+            f"- Runner version: `{VERSION}`",
         ]
     )
     if mode == "pr":

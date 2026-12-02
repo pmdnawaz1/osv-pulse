@@ -33,6 +33,8 @@ OSV, the fixtures where it was found, and the command used to reproduce the scan
 
 ## Regenerate
 
+From the osv-pulse source checkout, after installing the local scanner tools:
+
 ```bash
 make example-findings
 ```
@@ -40,6 +42,8 @@ make example-findings
 The script runs `scripts/local-scan.sh` for every fixture, then writes the CSV, JSON,
 and Markdown docs. It records the OSV-Scanner version and the UTC generation time in
 the output so you can tell how fresh the data is.
+
+To try one fixture first, follow [local scanning setup](../README.md#run-it-locally) and run `make local-scan ARGS="--repo example-projects/clean-project"`. To test delivery and checks on GitHub, use a separate target repository and follow the [first-scan walkthrough](../QUICKSTART.md#3-run-your-first-scan).
 
 ## Truth notes
 

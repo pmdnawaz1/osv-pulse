@@ -5,12 +5,13 @@ Thanks for helping out. This document covers the practical details.
 ## Getting set up
 
 ```bash
-git clone https://github.com/YOUR-ORG/osv-pulse.git
+git clone https://github.com/pmdnawaz1/osv-pulse.git
 cd osv-pulse
 make setup
+source .venv/bin/activate
 make worker-deps
 make install-scanner
-make test
+make check
 ```
 
 For a real installation, `make bootstrap` sets everything up and `make doctor` checks it. See [QUICKSTART.md](QUICKSTART.md).
@@ -23,7 +24,7 @@ You need Python 3.10+, Node.js 24 LTS, and `curl`. `make setup` creates a `.venv
 make check
 ```
 
-That runs the TypeScript type checker and both test suites. If you changed the Worker, add a test in `worker/test/`. If you changed config parsing, scanning, or check output, add a test in `runner/tests/`.
+That runs the Worker type checker and tests for the Worker, runner, and setup scripts. Tests live in `worker/test/`, `runner/tests/`, and `scripts/tests/`.
 
 ## Style
 
@@ -44,10 +45,12 @@ make worker-dev
 In another terminal:
 
 ```bash
-scripts/send-test-webhook.sh http://127.0.0.1:8787
+scripts/send-test-webhook.sh http://127.0.0.1:8787 examples/pr-opened.json ping
 ```
 
-For the runner, use the local CLI against a test repository:
+The signed ping verifies the local Worker accepts the request. To exercise the live path, use a test App and runner, open a PR in a test target, and confirm the runner job, the target's check, and its Conversation comment. Also verify a direct push with the push trigger enabled. [First-scan walkthrough](QUICKSTART.md#3-run-your-first-scan)
+
+For scanner-only testing, use the local CLI against a test repository:
 
 ```bash
 make local-scan ARGS="--repo /path/to/test-repo --format json"
@@ -56,3 +59,14 @@ make local-scan ARGS="--repo /path/to/test-repo --format json"
 ## Reporting a problem
 
 Include the trigger (pull request, merge, or push), the Worker response if you have it, and the runner job log with secrets removed. A sample `.osv-pulse.yml` helps too.
+
+## Publishing a release
+
+Update `runner/osv_pulse/release.json` with the next `MAJOR.MINOR.PATCH` version. The Worker and runner both read this file. Merge the version change and wait for the checks to pass on that commit. Tag that exact commit with the same version and push the tag. For version `1.1.0`, replace `TESTED_COMMIT_SHA` with that commit's SHA:
+
+```bash
+git tag v1.1.0 TESTED_COMMIT_SHA
+git push origin v1.1.0
+```
+
+The source repo's **Publish osv-pulse release** workflow checks that the tag matches the version and publishes generated release notes. To roll out the release, deploy the Worker and merge a runner update PR from the tagged checkout. [Release notifications and rollout](QUICKSTART.md#versions-and-release-notifications)

@@ -138,8 +138,8 @@ def fetch_url(
             return response.status, json.loads(text) if text else {}
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode(errors="replace")
-    except urllib.error.URLError as exc:
-        return 0, str(exc)
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        return 0, str(exc) or type(exc).__name__
 
 
 def api_with_token(
@@ -148,7 +148,23 @@ def api_with_token(
     token: str | None = None,
     payload: dict[str, Any] | None = None,
 ) -> tuple[int, Any]:
-    return fetch_url(method, f"https://api.github.com{path}", token, payload)
+    url = f"https://api.github.com{path}"
+    status, data = fetch_url(method, url, token, payload)
+    if method == "GET":
+        for delay in (1, 2):
+            if status not in (0, 502, 503, 504):
+                break
+            if VERBOSE:
+                print(f"  Retrying GitHub API request in {delay}s", file=sys.stderr, flush=True)
+            time.sleep(delay)
+            status, data = fetch_url(method, url, token, payload)
+    return status, data
+
+
+def api_failure(status: int, detail: Any) -> str:
+    if status == 0:
+        return f"connection to GitHub failed ({hide_secrets(str(detail))}); rerun bootstrap to reuse the saved setup"
+    return f"HTTP {status}"
 
 
 def b64url(data: bytes) -> str:
