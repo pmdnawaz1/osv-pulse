@@ -32,6 +32,14 @@ from setup_common import (  # noqa: E402
 RANK = {"read": 1, "write": 2, "admin": 3}
 
 
+def missing_app_permissions(permissions: dict) -> dict:
+    return {
+        name: (permissions.get(name), required)
+        for name, required in REQUIRED_APP_PERMISSIONS.items()
+        if RANK.get(str(permissions.get(name, "")).lower(), 0) < RANK[required]
+    }
+
+
 def result(name: str, status: str, detail: str) -> dict[str, str]:
     return {"name": name, "status": status, "detail": detail}
 
@@ -122,11 +130,7 @@ def check_all() -> list[dict[str, str]]:
     status, app = api_with_token("GET", "/app", jwt)
     permissions = app.get("permissions", {}) if isinstance(app, dict) else {}
     events = set(app.get("events", [])) if isinstance(app, dict) else set()
-    bad_permissions = {
-        name: (permissions.get(name), required)
-        for name, required in REQUIRED_APP_PERMISSIONS.items()
-        if RANK.get(str(permissions.get(name, "")).lower(), 0) < RANK[required]
-    }
+    bad_permissions = missing_app_permissions(permissions)
     bad_events = REQUIRED_APP_EVENTS - events
     app_ok = status == 200 and not bad_permissions and not bad_events
     app_detail = (
@@ -154,6 +158,18 @@ def check_all() -> list[dict[str, str]]:
             f"installed on {owner}" if installation else f"not installed on {owner}. Open {install_url}",
         )
     )
+    if installation:
+        missing = missing_app_permissions(installation.get("permissions") or {})
+        required = ", ".join(f"{name} ({level})" for name, (_, level) in sorted(missing.items()))
+        results.append(
+            result(
+                "Installed App permissions",
+                "FAIL" if missing else "PASS",
+                f"Missing {required}. Review the App settings and approve the permissions on its installation."
+                if missing
+                else "the installation grants the required repository permissions",
+            )
+        )
 
     status, _ = api_with_token("GET", f"/repos/{quote(owner)}/{quote(repo)}/installation", jwt)
     included = status == 200

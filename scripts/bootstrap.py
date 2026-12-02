@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import setup_common  # noqa: E402
 from setup_common import (  # noqa: E402
     ROOT,
+    REQUIRED_APP_PERMISSIONS,
     STATE_PATH,
     SECRET_VALUES,
     SetupError,
@@ -103,12 +104,7 @@ def build_manifest(app_name: str, worker_url: str, project_url: str, redirect_ur
         "hook_attributes": {"url": worker_url, "active": True},
         "redirect_url": redirect_url,
         "public": False,
-        "default_permissions": {
-            "contents": "write",
-            "checks": "write",
-            "pull_requests": "read",
-            "issues": "write",
-        },
+        "default_permissions": dict(REQUIRED_APP_PERMISSIONS),
         "default_events": ["pull_request", "push"],
     }
 
@@ -240,24 +236,53 @@ def create_runner_repo(owner: str, repo: str) -> None:
         run(["git", "push", "-u", "origin", "main"], cwd=destination)
 
 
-def verify_installation(app_id: str, private_key: str, owner: str, repo: str) -> None:
-    jwt = app_jwt(app_id, private_key)
-    status, installations = api_with_token("GET", "/app/installations", jwt)
-    if status != 200 or not isinstance(installations, list):
-        raise SetupError(f"could not list App installations: HTTP {status}")
-    match = next(
-        (
-            item
-            for item in installations
-            if str((item.get("account") or {}).get("login", "")).lower() == owner.lower()
-        ),
-        None,
-    )
-    if not match:
-        raise SetupError(f"the App is not installed on {owner}. Install it from the page that was opened.")
-    status, _ = api_with_token("GET", f"/repos/{quote(owner)}/{quote(repo)}/installation", jwt)
-    if status != 200:
+def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> None:
+    from doctor import missing_app_permissions
+
+    slug = quote(app["slug"])
+    jwt = app_jwt(str(app["id"]), app["pem"])
+    path = f"/repos/{quote(owner)}/{quote(repo)}/installation"
+    status, registration = api_with_token("GET", "/app", jwt)
+    if status != 200 or not isinstance(registration, dict):
+        raise SetupError(f"could not read GitHub App permissions: HTTP {status}")
+    if missing_app_permissions(registration.get("permissions") or {}):
+        account = registration.get("owner") or {}
+        prefix = (
+            f"https://github.com/organizations/{quote(app_owner)}/settings"
+            if account.get("type") == "Organization"
+            else "https://github.com/settings"
+        )
+        settings_url = f"{prefix}/apps/{slug}/permissions"
+        print("  GitHub requires the App owner to save any missing permissions in the browser.")
+        print(f"  Open: {settings_url}")
+        open_browser_page(settings_url)
+        for name, level in REQUIRED_APP_PERMISSIONS.items():
+            print(f"  {name.replace('_', ' ').capitalize()}: {'Read and write' if level == 'write' else 'Read-only'}")
+        input("  Press Enter after saving the permissions in GitHub... ")
+
+    status, installation = api_with_token("GET", path, jwt)
+    if status not in (200, 404):
+        raise SetupError(f"could not read the runner's App installation: HTTP {status}")
+    if status == 200 and isinstance(installation, dict):
+        if not missing_app_permissions(installation.get("permissions") or {}):
+            return
+        url = installation.get("html_url") or "https://github.com/settings/installations"
+        print("  Review and approve the requested permissions on the existing installation.")
+    else:
+        url = f"https://github.com/apps/{slug}/installations/new"
+        print(f"  Install on {owner} and include both {repo} and the repositories you want to scan.")
+    print("  Approve Issues: Read and write so osv-pulse can post PR summary comments.")
+    print(f"  Open: {url}")
+    open_browser_page(url)
+    input("  Press Enter after completing the installation or approval in GitHub... ")
+
+    status, installation = api_with_token("GET", path, jwt)
+    if status != 200 or not isinstance(installation, dict):
         raise SetupError(f"could not verify App access to {owner}/{repo}: HTTP {status}")
+    missing = missing_app_permissions(installation.get("permissions") or {})
+    if missing:
+        required = ", ".join(f"{name} ({level})" for name, (_, level) in sorted(missing.items()))
+        raise SetupError(f"the installation still lacks {required}; approve the permissions and rerun bootstrap")
 
 
 def parse_args() -> argparse.Namespace:
@@ -387,12 +412,7 @@ def main() -> int:
     print("  Actions secrets set")
 
     step(6, "Install the GitHub App")
-    install_url = f"https://github.com/apps/{quote(slug)}/installations/new"
-    print(f"  Open: {install_url}")
-    print("  Choose the account and install it on all repositories (or include the runner repo).")
-    open_browser_page(install_url)
-    input("  Press Enter when the installation is finished... ")
-    verify_installation(app_id, private_key, owner, repo)
+    configure_installation(app, app_owner, owner, repo)
     print("  Installation verified")
 
     step(7, "Run the health checks")

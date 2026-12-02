@@ -13,6 +13,21 @@ from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupErr
 
 
 class SetupTests(unittest.TestCase):
+    def test_bootstrap_opens_approval_for_missing_installed_comment_permission(self):
+        app = {"slug": "osv-pulse", "id": 123, "pem": "key"}
+        url = "https://github.com/settings/installations/456"
+        permissions = dict(REQUIRED_APP_PERMISSIONS)
+        responses = [
+            (200, {"permissions": permissions}),
+            (200, {"html_url": url, "permissions": {**permissions, "issues": "read"}}),
+            (200, {"html_url": url, "permissions": permissions}),
+        ]
+        with patch("bootstrap.app_jwt", return_value="jwt"):
+            with patch("bootstrap.api_with_token", side_effect=responses):
+                with patch("bootstrap.open_browser_page") as browser, patch("builtins.input"):
+                    bootstrap.configure_installation(app, "acme", "acme", "runner")
+        browser.assert_called_once_with(url)
+
     def test_saved_app_credentials_are_verified_before_reuse(self):
         saved = {"app_id": "123", "private_key": "test-key", "webhook_secret": "test-secret"}
         app = {"id": 123, "slug": "scanner", "owner": {"login": "Acme"}}

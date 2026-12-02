@@ -47,7 +47,7 @@ Bootstrap shows progress while tools run in an interactive terminal. For command
 3. **Prepares the runner repository.** Bootstrap initializes an empty private runner repository or reuses an existing private runner with the required files on its default branch.
 4. **Sets the deployed Worker secrets in Cloudflare.** The webhook secret, App ID, App private key, runner owner, and runner repo name are stored on the deployed Worker. GitHub PR scans use that deployment. Configure `worker/.dev.vars` separately if you run the Worker locally with Wrangler.
 5. **Sets the Actions secrets.** `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY` in the runner repo.
-6. **Opens the install page.** Choose your organization and install it on all repositories, or select both `osv-pulse-runner` and each repository you want to scan. Press Enter in the terminal when done.
+6. **Checks App permissions and opens GitHub when approval is needed.** Fresh installs request **Issues: Read and write** for PR comments. Choose your account and install on all repositories, or select both `osv-pulse-runner` and each repository you want to scan. For an existing App, bootstrap opens the relevant GitHub page if permissions need to be updated or approved. Press Enter after finishing in GitHub. Bootstrap verifies the granted permissions before reporting success.
 7. **Runs the doctor checks.**
 
 ### Reuse an existing GitHub App
@@ -86,6 +86,7 @@ PASS  Worker health: endpoint responds
 PASS  Webhook signature: the Worker accepts a correctly signed payload
 PASS  App permissions: permissions and events are correct
 PASS  App installation: installed on my-org
+PASS  Installed App permissions: the installation grants the required repository permissions
 PASS  Runner repo access: the App can reach the runner repo
 PASS  Runner repository: my-org/osv-pulse-runner exists and is private
 PASS  Runner files: workflow and scanner code are present
@@ -103,7 +104,7 @@ Use the check results to diagnose setup. To retry with saved credentials, run `m
 
 If the check is missing, open **Actions** in the private runner repository, usually `osv-pulse-runner`. If a scan run appears, open it and inspect the first failing step. If no run appears, confirm that the App installation includes both the target and runner repositories, then run `make doctor` from your local clone.
 
-After the first scan, add more repositories through the same App installation. Each repository can optionally set a policy in `.osv-pulse.yml`. To enforce a passing check before merge, see [Branch protection](#branch-protection).
+After the first scan, **All repositories** covers newly created repositories in the same account automatically. If you chose **Only select repositories**, add each new target to the same App installation. Target repositories use the shared runner and can optionally set a policy in `.osv-pulse.yml`. To enforce a passing check before merge, see [Branch protection](#branch-protection).
 
 To check that the Worker is reachable without opening a PR:
 
@@ -163,4 +164,4 @@ In GitHub, install the App on the runner and your target repository, then open a
 | Webhook signature check fails | Check Worker reachability and confirm that the Worker, App, and local setup state use the same webhook secret. |
 | Webhook signature check reports HTTP 403 | Check Cloudflare access rules for the webhook URL. |
 | No check appears on the PR | Confirm the App is installed on that repository. Check the runner's Actions tab for the scan. |
-| No PR comment appears | The App needs `Issues: Read & write`, and `on.pull_request.comment` must be `true`. |
+| No PR comment appears | Fresh bootstrap requests **Issues: Read & write** in the App registration. For an existing App, check that permission and approve any pending permission change on its installation. Run `make doctor` to check the grant. The target policy must also enable `on.pull_request.comment`. |
