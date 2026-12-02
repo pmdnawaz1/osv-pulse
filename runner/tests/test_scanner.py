@@ -15,7 +15,7 @@ class ScannerTests(unittest.TestCase):
                 {
                     "scan": {
                         "paths": [".", "go.mod"],
-                        "exclude_paths": ["test/**", "docs", "g:**/samples/**"],
+                        "exclude_paths": ["apps/archive/**", "docs", "g:**/samples/**"],
                     }
                 }
             )
@@ -27,7 +27,7 @@ class ScannerTests(unittest.TestCase):
         self.assertIn("scan", command)
         self.assertIn("--format", command)
         self.assertIn("--recursive", command)
-        self.assertIn("--x-exclude=g:**/test/**", command)
+        self.assertIn("--x-exclude=g:**/apps/archive", command)
         self.assertIn("--x-exclude=g:docs", command)
         self.assertIn("--x-exclude=g:**/samples/**", command)
         self.assertIn(str(target / "go.mod"), command)

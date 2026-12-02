@@ -50,7 +50,8 @@ class Scanner:
             if pattern.startswith(("g:", "r:", ":")):
                 value = pattern
             elif pattern.endswith("/**"):
-                value = f"g:**/{pattern}"
+                # OSV-Scanner matches the directory itself before descending.
+                value = f"g:**/{pattern.removesuffix('/**')}"
             else:
                 value = f"g:{pattern}"
             command.append(f"--x-exclude={value}")
