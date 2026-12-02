@@ -154,8 +154,15 @@ def app_jwt(app_id: str, private_key: str) -> str:
 
 def save_state(state: dict[str, Any]) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    os.chmod(STATE_PATH, 0o600)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STATE_PATH.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            json.dump(state, handle, indent=2)
+            handle.write("\n")
+            handle.close()
+            temporary.replace(STATE_PATH)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def load_state() -> dict[str, Any]:

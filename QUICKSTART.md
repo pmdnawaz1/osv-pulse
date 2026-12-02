@@ -46,18 +46,21 @@ Nothing is changed. It prints exactly what will happen:
 make bootstrap
 ```
 
-It asks for confirmation, then walks through eight steps.
+It asks for confirmation, then walks through seven steps.
 
 ### What it does
 
 1. **Deploys the Worker.** It reads the `workers.dev` URL from Wrangler's output.
-2. **Registers the GitHub App.** A local page opens a pre-filled GitHub form. Permissions, events, webhook URL, and callback are already set. You review it and click **Create GitHub App**. GitHub redirects back to the local server with the App ID, private key, and webhook secret. Nothing is copied by hand.
-3. **Creates the runner repository.** A private `osv-pulse-runner` repo is created in your org and the workflow, Python code, and requirements file are pushed to it.
+2. **Configures the GitHub App.** For a fresh App, bootstrap opens a pre-filled GitHub form. You review it and click **Create GitHub App**. GitHub redirects back to the local server, and bootstrap saves the App credentials to `~/.config/osv-pulse/setup.json` (mode `0600`) before preparing the runner. Retries for the same target reuse those credentials.
+3. **Prepares the runner repository.** Bootstrap initializes an empty private runner repository or reuses an existing private runner with the required files on its default branch.
 4. **Sets the Worker secrets.** Webhook secret, App ID, App private key, runner owner, and runner repo name.
 5. **Sets the Actions secrets.** `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY` in the runner repo.
 6. **Opens the install page.** Choose your organization and install it on all repositories, or select both `osv-pulse-runner` and each repository you want to scan. Press Enter in the terminal when done.
-7. **Saves local state** to `~/.config/osv-pulse/setup.json` with permissions `0600`.
-8. **Runs the doctor checks.**
+7. **Runs the doctor checks.**
+
+### Reuse an existing GitHub App
+
+Run `make bootstrap` and answer **yes** to **Use an existing GitHub App?**. In the existing App’s settings, confirm that its webhook points to the Worker URL shown in the terminal. Generate and download an additional GitHub App private key. If you no longer have the webhook secret, generate one with `openssl rand -hex 32` and save it as the App’s **Webhook secret**. Enter the App ID, downloaded PEM path, and matching webhook secret when prompted. Bootstrap verifies the key and App ownership before uploading the secrets and reuses a populated runner if it has the required files.
 
 ### Options
 
@@ -94,7 +97,7 @@ PASS  Runner secrets: both Actions secrets are set
 PASS  Worker secrets: all five Worker secrets are set
 ```
 
-Use the check results to diagnose setup. Bootstrap registers a new App and initializes the runner repository. To repair an existing setup, update the affected settings and run `make doctor` again.
+Use the check results to diagnose setup. To retry with saved credentials, run `make bootstrap` with the same account, runner, and Worker URL. To check an existing setup after a manual correction, run `make doctor` again.
 
 ## 6. Try it
 

@@ -7,11 +7,36 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
 
-from bootstrap import CallbackHandler, build_manifest, copy_runner_files, set_runner_secrets, wait_for_code  # noqa: E402
+import bootstrap  # noqa: E402
+from bootstrap import CallbackHandler, build_manifest, copy_runner_files, create_runner_repo, set_runner_secrets, wait_for_code  # noqa: E402
 from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupError, hide_secrets  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
+    def test_saved_app_credentials_are_verified_before_reuse(self):
+        saved = {"app_id": "123", "private_key": "test-key", "webhook_secret": "test-secret"}
+        app = {"id": 123, "slug": "scanner", "owner": {"login": "Acme"}}
+        with patch.object(bootstrap, "SECRET_VALUES", []), patch.object(bootstrap, "app_jwt", return_value="jwt"):
+            with patch.object(bootstrap, "api_with_token", return_value=(200, app)) as api:
+                reused = bootstrap.use_existing_app("acme", "https://worker.example", saved)
+                self.assertEqual(reused["id"], 123)
+                self.assertEqual(reused["pem"], saved["private_key"])
+                api.assert_called_once_with("GET", "/app", "jwt")
+                with self.assertRaises(SetupError):
+                    bootstrap.use_existing_app("other", "https://worker.example", saved)
+
+    def test_existing_runner_is_reused_without_pushing(self):
+        responses = [(0, {"private": True}), (0, [{"name": "main"}])] + [(0, {"type": "file"})] * 3
+        with patch("bootstrap.gh_api", side_effect=responses), patch("bootstrap.run") as run:
+            create_runner_repo("acme", "runner")
+        run.assert_not_called()
+
+    def test_existing_non_runner_history_is_preserved(self):
+        responses = [(0, {"private": True}), (0, [{"name": "main"}]), (1, "Not Found")]
+        with patch("bootstrap.gh_api", side_effect=responses), patch("bootstrap.run") as run:
+            with self.assertRaisesRegex(SetupError, "already has history"):
+                create_runner_repo("acme", "runner")
+        run.assert_not_called()
     def test_runner_secrets_are_passed_to_gh_on_stdin(self):
         key = "-----BEGIN RSA PRIVATE KEY-----\nexample\n-----END RSA PRIVATE KEY-----\n"
         with patch("bootstrap.run") as run:

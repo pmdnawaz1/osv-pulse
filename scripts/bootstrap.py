@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import webbrowser
+from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from setup_common import (  # noqa: E402
     ROOT,
+    STATE_PATH,
     SECRET_VALUES,
     SetupError,
     WORKER_DIR,
@@ -31,6 +33,7 @@ from setup_common import (  # noqa: E402
     deploy_worker,
     gh_api,
     hide_secrets,
+    load_state,
     run,
     save_state,
 )
@@ -61,7 +64,7 @@ class CallbackHandler(BaseHTTPRequestHandler):
 
 
 def step(number: int, text: str) -> None:
-    print(f"\n[{number}/8] {text}", flush=True)
+    print(f"\n[{number}/7] {text}", flush=True)
 
 
 def open_browser_page(url: str) -> None:
@@ -145,6 +148,33 @@ def set_worker_secrets(values: dict[str, str]) -> None:
         Path(path).unlink(missing_ok=True)
 
 
+def use_existing_app(app_owner: str, worker_url: str, saved: dict | None) -> dict:
+    if saved:
+        app_id = saved["app_id"]
+        private_key = saved["private_key"]
+        webhook_secret = saved["webhook_secret"]
+    else:
+        print(f"In GitHub App settings, set the Webhook URL to {worker_url}.")
+        print("Generate and download an additional private key for the existing App.")
+        print("If you lost the webhook secret, generate a new one with openssl rand -hex 32 and save it in the App.")
+        app_id = input("Existing GitHub App ID: ").strip()
+        key_path = Path(input("Path to the downloaded App private key: ").strip()).expanduser()
+        try:
+            private_key = key_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise SetupError(f"could not read the private key: {exc}") from exc
+        webhook_secret = getpass("GitHub App webhook secret: ").strip()
+    if not app_id.isascii() or not app_id.isdigit() or not webhook_secret:
+        raise SetupError("provide the numeric App ID and a webhook secret")
+    SECRET_VALUES.extend((private_key, webhook_secret))
+    status, app = api_with_token("GET", "/app", app_jwt(app_id, private_key))
+    if status != 200 or not isinstance(app, dict):
+        raise SetupError(f"could not authenticate the existing App: HTTP {status}")
+    if str(app.get("id")) != app_id or (app.get("owner") or {}).get("login", "").lower() != app_owner.lower():
+        raise SetupError(f"the credentials must belong to App {app_id} owned by {app_owner}")
+    return {**app, "pem": private_key, "webhook_secret": webhook_secret}
+
+
 def set_runner_secrets(owner: str, repo: str, app_id: str, private_key: str) -> None:
     full = f"{owner}/{repo}"
     run(["gh", "secret", "set", "OSV_PULSE_APP_ID", "-R", full], input_text=app_id)
@@ -161,9 +191,20 @@ def copy_runner_files(destination: Path) -> None:
 
 def create_runner_repo(owner: str, repo: str) -> None:
     status, info = gh_api("GET", f"/repos/{owner}/{repo}")
-    if status == 0 and (not isinstance(info, dict) or info.get("private") is not True):
-        raise SetupError(f"{owner}/{repo} must be private before installing the runner")
-    if status != 0:
+    if status == 0:
+        if not isinstance(info, dict) or info.get("private") is not True:
+            raise SetupError(f"{owner}/{repo} must be private before installing the runner")
+        status, branches = gh_api("GET", f"/repos/{owner}/{repo}/branches?per_page=1")
+        if status != 0 or not isinstance(branches, list):
+            raise SetupError(f"could not check existing branches in {owner}/{repo}")
+        if branches:
+            for file in (".github/workflows/runner.yml", "osv_pulse/main.py", "osv_pulse/requirements.txt"):
+                status, data = gh_api("GET", f"/repos/{owner}/{repo}/contents/{quote(file)}")
+                if status != 0 or not isinstance(data, dict) or data.get("type") != "file":
+                    raise SetupError(f"{owner}/{repo} already has history but its default branch lacks a readable {file}")
+            print(f"  Reusing existing runner: {owner}/{repo}")
+            return
+    else:
         path = f"/orgs/{owner}/repos" if account_type(owner) == "Organization" else "/user/repos"
         status, data = gh_api(
             "POST",
@@ -254,12 +295,13 @@ def main() -> int:
         print("\nDry run — no changes made. Planned steps:")
         for line in [
             f"deploy the Worker in {WORKER_DIR}",
-            f"register a private GitHub App named {app_name} on {app_owner}",
-            f"create the private repo {owner}/{repo} and push the runner files",
+            f"reuse an existing GitHub App or register {app_name} on {app_owner}",
+            "save App credentials in ~/.config/osv-pulse/setup.json for retries",
+            f"initialize or reuse the private runner repository {owner}/{repo}",
             "set the Worker secrets: " + ", ".join(sorted(REQUIRED_WORKER_SECRETS)),
             "set the runner Actions secrets: OSV_PULSE_APP_ID, OSV_PULSE_PRIVATE_KEY",
             "open the App install page and verify the installation",
-            "write ~/.config/osv-pulse/setup.json and run make doctor",
+            "run make doctor",
         ]:
             print(f"  - {line}")
         return 0
@@ -274,17 +316,25 @@ def main() -> int:
     worker_url = args.worker_url or deploy_worker()
     print(f"  Worker: {worker_url}")
 
-    step(2, "Register the GitHub App")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), CallbackHandler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    state = secrets.token_hex(16)
-    redirect_url = f"http://127.0.0.1:{server.server_address[1]}/callback"
-    manifest = build_manifest(app_name, worker_url, project_url, redirect_url)
-    try:
-        app = register_app(manifest, app_owner, state)
-    finally:
-        server.shutdown()
-        server.server_close()
+    step(2, "Configure the GitHub App")
+    saved = load_state() if STATE_PATH.is_file() else None
+    if saved and (saved["owner"], saved["runner_repo"], saved["app_owner"], saved["worker_url"]) != (
+        owner, repo, app_owner, worker_url
+    ):
+        saved = None
+    if saved or input("Use an existing GitHub App? [y/N] ").strip().lower() in ("y", "yes"):
+        app = use_existing_app(app_owner, worker_url, saved)
+    else:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), CallbackHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        state = secrets.token_hex(16)
+        redirect_url = f"http://127.0.0.1:{server.server_address[1]}/callback"
+        manifest = build_manifest(app_name, worker_url, project_url, redirect_url)
+        try:
+            app = register_app(manifest, app_owner, state)
+        finally:
+            server.shutdown()
+            server.server_close()
 
     app_id = str(app["id"])
     private_key = str(app["pem"])
@@ -293,7 +343,21 @@ def main() -> int:
         raise SetupError("GitHub did not return a webhook secret")
     for value in (private_key, webhook_secret):
         SECRET_VALUES.append(value)
-    print(f"  App registered: #{app_id} ({app.get('slug', '')})")
+    slug = str(app["slug"])
+    save_state(
+        {
+            "worker_url": worker_url,
+            "app_id": app_id,
+            "app_slug": slug,
+            "app_owner": app_owner,
+            "owner": owner,
+            "runner_repo": repo,
+            "webhook_secret": webhook_secret,
+            "private_key": private_key,
+            "project_url": project_url,
+        }
+    )
+    print(f"  App ready: #{app_id} ({slug}). Credentials saved for retries.")
 
     step(3, "Create the private runner repository")
     create_runner_repo(owner, repo)
@@ -318,7 +382,6 @@ def main() -> int:
     print("  Actions secrets set")
 
     step(6, "Install the GitHub App")
-    slug = str(app.get("slug", ""))
     install_url = f"https://github.com/apps/{quote(slug)}/installations/new"
     print(f"  Open: {install_url}")
     print("  Choose the account and install it on all repositories (or include the runner repo).")
@@ -327,23 +390,7 @@ def main() -> int:
     verify_installation(app_id, private_key, owner, repo)
     print("  Installation verified")
 
-    step(7, "Save local setup state")
-    save_state(
-        {
-            "worker_url": worker_url,
-            "app_id": app_id,
-            "app_slug": slug,
-            "app_owner": app_owner,
-            "owner": owner,
-            "runner_repo": repo,
-            "webhook_secret": webhook_secret,
-            "private_key": private_key,
-            "project_url": project_url,
-        }
-    )
-    print("  Saved to ~/.config/osv-pulse/setup.json (mode 0600)")
-
-    step(8, "Run the health checks")
+    step(7, "Run the health checks")
     from doctor import check_all
 
     results = check_all()
