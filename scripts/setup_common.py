@@ -7,7 +7,9 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -40,6 +42,8 @@ class SetupError(Exception):
 
 
 SECRET_VALUES: list[str] = []
+VERBOSE = False
+SHOW_PROGRESS = False
 
 
 def hide_secrets(text: str) -> str:
@@ -56,13 +60,38 @@ def run(
     input_text: str | None = None,
     check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        command,
-        cwd=str(cwd) if cwd else None,
-        input=input_text,
-        text=True,
-        capture_output=True,
-    )
+    label = " ".join(command[:2])
+    started = time.monotonic()
+    done = threading.Event()
+    spinner = None
+    if VERBOSE:
+        print(f"  Running {label}", file=sys.stderr, flush=True)
+    elif SHOW_PROGRESS and sys.stderr.isatty():
+        def animate() -> None:
+            while True:
+                for frame in "|/-\\":
+                    print(f"\r  {frame} {label}…", end="", file=sys.stderr, flush=True)
+                    if done.wait(0.15):
+                        return
+
+        spinner = threading.Thread(target=animate)
+        spinner.start()
+    try:
+        result = subprocess.run(
+            command,
+            cwd=str(cwd) if cwd else None,
+            input=input_text,
+            text=True,
+            capture_output=True,
+        )
+    finally:
+        done.set()
+        if spinner:
+            spinner.join()
+            print("\r\033[K", end="", file=sys.stderr, flush=True)
+    if VERBOSE:
+        elapsed = time.monotonic() - started
+        print(f"  Finished {label} (exit {result.returncode}, {elapsed:.1f}s)", file=sys.stderr, flush=True)
     if check and result.returncode != 0:
         detail = hide_secrets((result.stderr or result.stdout).strip()[-1500:])
         display = hide_secrets(" ".join(command))

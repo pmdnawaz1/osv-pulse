@@ -39,7 +39,17 @@ export async function dispatchScan(env: Env, request: ScanRequest): Promise<Resp
       },
       body: JSON.stringify({
         event_type: env.DISPATCH_EVENT_TYPE ?? "osv-pulse-scan",
-        client_payload: request,
+        // GitHub allows at most 10 top-level client_payload properties.
+        client_payload: {
+          source: request.source,
+          mode: request.mode,
+          repository: request.repository,
+          headSha: request.headSha,
+          baseSha: request.baseSha,
+          pr: request.pr,
+          branch: request.branch,
+          deliveryId: request.deliveryId,
+        },
       }),
     });
   } catch (error) {

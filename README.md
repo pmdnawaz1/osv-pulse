@@ -59,21 +59,29 @@ In more detail:
 
 ## Set it up
 
-Setup is one command. See the [QUICKSTART](QUICKSTART.md) for the exact steps and expected output.
+Run `make bootstrap` from your local clone of **osv-pulse**. It deploys the Worker, configures the GitHub App, prepares the private runner, sets the secrets, and runs the health checks. Start with the [Quickstart](QUICKSTART.md) to prepare your computer and sign in to GitHub and Cloudflare.
 
 ```bash
 git clone https://github.com/pmdnawaz1/osv-pulse.git
 cd osv-pulse
 make worker-deps
+(cd worker && npx wrangler login)
 make bootstrap
-make doctor
 ```
 
-`make bootstrap` deploys the Worker, opens a pre-filled GitHub App registration, creates the private runner repository, pushes the runner code, and sets every secret. You only click **Create GitHub App** and **Install** in the browser. There is nothing to copy by hand and no personal access token to create.
+For a fresh setup, approve **Create GitHub App** in the browser, then install the App on the private runner and the repositories you want to scan. For an existing App, choose **Use an existing GitHub App?** in bootstrap. At the private-key prompt, enter the downloaded file path, for example `~/Downloads/osv-pulse.private-key.pem`. See [how to reuse an existing App](QUICKSTART.md#reuse-an-existing-github-app).
 
-`make doctor` checks the webhook signature, App permissions and installation, runner files, and both sets of secrets. It tells you the specific thing to fix if something is wrong.
+Bootstrap runs the same checks as `make doctor`. You can run `make doctor` again later to check the webhook signature, App installation, runner files, and secrets.
+
+Run `make bootstrap ARGS="--verbose"` to see tool progress, timings, and exit codes.
+
+Bootstrap saves App credentials in `~/.config/osv-pulse/setup.json` outside the checkout with permissions `0600`. It also configures Cloudflare Worker secrets and GitHub Actions secrets in the private runner. Git ignores local `*.pem` files and `worker/.dev.vars`. See [where bootstrap stores secrets](QUICKSTART.md#where-bootstrap-stores-secrets) for the full mapping.
 
 The App needs these permissions: `Contents: Read & write`, `Checks: Read & write`, `Pull requests: Read-only`, and `Issues: Read & write`. It subscribes to `Pull request` and `Push`.
+
+### Run your first scan
+
+Open a pull request in a **repository you want to scan** that has a supported dependency file, such as `package-lock.json`, `go.mod`, or `requirements.txt`. A small README edit is enough to trigger the scan. Look for **osv-pulse** in the PR’s **Checks** tab and the summary in **Conversation** if comments are enabled. If the check is missing, look for the scan run under **Actions** in the private runner repository. [First-scan walkthrough](QUICKSTART.md#6-run-your-first-scan)
 
 To try the scanner before setting anything up, run `make install-scanner` then `make local-scan ARGS="--repo /path/to/a/repo"`.
 
@@ -193,6 +201,8 @@ Exit codes: `0` = no blocking findings, `1` = blocking findings, `2` = the scan 
 The local command uses the repository's own `.osv-pulse.yml`. `--config` replaces it, and `--fail-on` / `--warn-only` change the policy for that run only.
 
 ### Run the Worker locally
+
+Use `worker/.dev.vars.example` for local Worker development. Deployments use the secrets bootstrap configures in Cloudflare.
 
 ```bash
 cp worker/.dev.vars.example worker/.dev.vars

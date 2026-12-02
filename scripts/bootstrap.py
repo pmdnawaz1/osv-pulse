@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import setup_common  # noqa: E402
 from setup_common import (  # noqa: E402
     ROOT,
     STATE_PATH,
@@ -158,7 +159,7 @@ def use_existing_app(app_owner: str, worker_url: str, saved: dict | None) -> dic
         print("Generate and download an additional private key for the existing App.")
         print("If you lost the webhook secret, generate a new one with openssl rand -hex 32 and save it in the App.")
         app_id = input("Existing GitHub App ID: ").strip()
-        key_path = Path(input("Path to the downloaded App private key: ").strip()).expanduser()
+        key_path = Path(input("Path to the downloaded App private key (e.g. ~/Downloads/osv-pulse.private-key.pem): ").strip()).expanduser()
         try:
             private_key = key_path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
@@ -268,11 +269,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--worker-url", help="Skip deployment and use this Worker URL")
     parser.add_argument("--yes", action="store_true", help="Do not ask before making changes")
     parser.add_argument("--dry-run", action="store_true", help="Print the plan and exit")
+    parser.add_argument("--verbose", action="store_true", help="Show subprocess progress, exit codes, and timings")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    setup_common.VERBOSE = args.verbose
+    setup_common.SHOW_PROGRESS = not args.dry_run
     from setup_common import REQUIRED_WORKER_SECRETS, require_tools
 
     require_tools(["gh", "npx", "git", "openssl"])
@@ -375,7 +379,8 @@ def main() -> int:
             "RUNNER_REPO": repo,
         }
     )
-    print("  Worker secrets set")
+    print("  Deployed Worker secrets set in Cloudflare.")
+    print("  For local Worker development, configure worker/.dev.vars from worker/.dev.vars.example.")
 
     step(5, "Set the runner Actions secrets")
     set_runner_secrets(owner, repo, app_id, private_key)

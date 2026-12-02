@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 if [ ! -f worker/.dev.vars ]; then
-  cp worker/.dev.vars.example worker/.dev.vars
+  (umask 077 && cat worker/.dev.vars.example > worker/.dev.vars)
   echo "Created worker/.dev.vars (edit it with your own values)."
 else
   echo "worker/.dev.vars already exists, leaving it alone."

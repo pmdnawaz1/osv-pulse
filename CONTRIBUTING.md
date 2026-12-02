@@ -15,7 +15,7 @@ make test
 
 For a real installation, `make bootstrap` sets everything up and `make doctor` checks it. See [QUICKSTART.md](QUICKSTART.md).
 
-You need Python 3.10+, Node 20+, and `curl`. `make setup` creates a `.venv` and installs PyYAML.
+You need Python 3.10+, Node.js 24 LTS, and `curl`. `make setup` creates a `.venv`, installs PyYAML, and copies the local Worker env template if needed.
 
 ## Before opening a pull request
 

@@ -2,8 +2,8 @@
 # Send a signed test webhook to a local or deployed Worker URL.
 #
 # Usage:
-#   GITHUB_WEBHOOK_SECRET=local-development-secret \
-#     scripts/send-test-webhook.sh [url] [payload-file] [event-type]
+#   scripts/send-test-webhook.sh [url] [payload-file] [event-type]
+# Uses GITHUB_WEBHOOK_SECRET from the environment or worker/.dev.vars.
 #
 # Defaults:
 #   url           http://127.0.0.1:8787

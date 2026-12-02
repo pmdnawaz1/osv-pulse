@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import sys
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from urllib.parse import quote
 
@@ -86,6 +87,7 @@ def check_all() -> list[dict[str, str]]:
             method="POST",
             headers={
                 "content-type": "application/json",
+                "user-agent": "osv-pulse-doctor/1.0",
                 "x-github-event": "ping",
                 "x-hub-signature-256": signature,
             },
@@ -93,17 +95,26 @@ def check_all() -> list[dict[str, str]]:
         with urllib.request.urlopen(request, timeout=20) as response:
             signed_status = response.status
             signed_body = json.loads(response.read().decode())
-    except Exception as exc:
-        signed_status = 0
-        signed_body = {"error": str(exc)}
+    except HTTPError as exc:
+        with exc:
+            signed_status = exc.code
+            signed_body = None
+    except (URLError, TimeoutError, ValueError):
+        signed_status = None
+        signed_body = None
     signed_ok = signed_status == 200 and isinstance(signed_body, dict) and signed_body.get("ok") is True
+    signed_error = {
+        401: "HTTP 401. The Worker rejected the signature. Check the saved webhook secret.",
+        403: "HTTP 403. Check Cloudflare access rules for the webhook.",
+        None: "Could not read the signed ping response. Check Worker reachability.",
+    }.get(signed_status, f"Worker returned HTTP {signed_status} with an unexpected ping response.")
     results.append(
         result(
             "Webhook signature",
             "PASS" if signed_ok else "FAIL",
             "the Worker accepts a correctly signed payload"
             if signed_ok
-            else f"HTTP {signed_status}. Check Worker reachability and the saved webhook secret.",
+            else signed_error,
         )
     )
 

@@ -39,6 +39,8 @@ One non-secret variable lives in `wrangler.toml`: `DISPATCH_EVENT_TYPE` (default
 
 ## Local development
 
+Run these commands from `worker/`. The template is for Wrangler's local runtime. Bootstrap provisions the deployed Worker directly and saves its retry state outside the checkout. See [where bootstrap stores secrets](../QUICKSTART.md#where-bootstrap-stores-secrets).
+
 ```bash
 npm ci
 cp .dev.vars.example .dev.vars

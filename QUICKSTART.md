@@ -1,6 +1,6 @@
 # Quickstart
 
-Run setup from a local clone of **osv-pulse**. The GitHub App and private runner repository live in your GitHub account or organization. The webhook Worker lives in your Cloudflare account.
+Run `make bootstrap` from a local clone of **osv-pulse**. After you sign in to GitHub and Cloudflare, bootstrap deploys the Worker, configures or reuses the App and private runner, sets the secrets, and checks the result. You approve the App registration and installation in your browser when prompted.
 
 ## 1. Choose where the GitHub App will live
 
@@ -10,7 +10,7 @@ Bootstrap opens the GitHub App registration form after it has the Cloudflare Wor
 
 ## 2. Prepare your computer
 
-Install Git, Make, Python 3.10+, Node.js 20 or newer, OpenSSL, and the GitHub CLI. Sign in to Cloudflare in your browser so you can authorize Wrangler.
+Install Git, Make, Python 3.10+, Node.js 24 LTS, OpenSSL, and the GitHub CLI. Sign in to Cloudflare in your browser so you can authorize Wrangler.
 
 ```sh
 gh auth login
@@ -28,17 +28,7 @@ make worker-deps
 make bootstrap ARGS="--dry-run"
 ```
 
-Nothing is changed. It prints exactly what will happen:
-
-```
-  - deploy the Worker in .../worker
-  - register a private GitHub App named osv-pulse on <your-org>
-  - create the private repo <your-org>/osv-pulse-runner and push the runner files
-  - set the Worker secrets: GITHUB_APP_ID, GITHUB_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET, RUNNER_OWNER, RUNNER_REPO
-  - set the runner Actions secrets: OSV_PULSE_APP_ID, OSV_PULSE_PRIVATE_KEY
-  - open the App install page and verify the installation
-  - write ~/.config/osv-pulse/setup.json and run make doctor
-```
+The dry run prints the planned operations and exits before making changes.
 
 ## 4. Create and install the GitHub App
 
@@ -48,12 +38,14 @@ make bootstrap
 
 It asks for confirmation, then walks through seven steps.
 
+Bootstrap shows progress while tools run in an interactive terminal. For command timing and exit codes, run `make bootstrap ARGS="--verbose"`. Verbose mode shows tool names and subcommands while keeping secret values out of the progress log.
+
 ### What it does
 
 1. **Deploys the Worker.** It reads the `workers.dev` URL from Wrangler's output.
 2. **Configures the GitHub App.** For a fresh App, bootstrap opens a pre-filled GitHub form. You review it and click **Create GitHub App**. GitHub redirects back to the local server, and bootstrap saves the App credentials to `~/.config/osv-pulse/setup.json` (mode `0600`) before preparing the runner. Retries for the same target reuse those credentials.
 3. **Prepares the runner repository.** Bootstrap initializes an empty private runner repository or reuses an existing private runner with the required files on its default branch.
-4. **Sets the Worker secrets.** Webhook secret, App ID, App private key, runner owner, and runner repo name.
+4. **Sets the deployed Worker secrets in Cloudflare.** The webhook secret, App ID, App private key, runner owner, and runner repo name are stored on the deployed Worker. GitHub PR scans use that deployment. Configure `worker/.dev.vars` separately if you run the Worker locally with Wrangler.
 5. **Sets the Actions secrets.** `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY` in the runner repo.
 6. **Opens the install page.** Choose your organization and install it on all repositories, or select both `osv-pulse-runner` and each repository you want to scan. Press Enter in the terminal when done.
 7. **Runs the doctor checks.**
@@ -61,6 +53,8 @@ It asks for confirmation, then walks through seven steps.
 ### Reuse an existing GitHub App
 
 Run `make bootstrap` and answer **yes** to **Use an existing GitHub App?**. In the existing App’s settings, confirm that its webhook points to the Worker URL shown in the terminal. Generate and download an additional GitHub App private key. If you no longer have the webhook secret, generate one with `openssl rand -hex 32` and save it as the App’s **Webhook secret**. Enter the App ID, downloaded PEM path, and matching webhook secret when prompted. Bootstrap verifies the key and App ownership before uploading the secrets and reuses a populated runner if it has the required files.
+
+At the private-key prompt, type the path as plain text. For example, enter `~/Downloads/osv-pulse.private-key.pem` for a file in Downloads, or `../keys/osv-pulse.private-key.pem` for a file in a sibling `keys` directory. Relative paths start from the directory where you ran `make bootstrap`. Enter the path without surrounding quotes, even if it contains spaces.
 
 ### Options
 
@@ -76,6 +70,8 @@ make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"
 If the browser callback fails, paste the full redirect URL into the terminal when prompted. The whole App manifest handshake must finish within one hour.
 
 ## 5. Check the setup
+
+Bootstrap runs these checks automatically. To repeat them later, run:
 
 ```bash
 make doctor
@@ -99,13 +95,15 @@ PASS  Worker secrets: all five Worker secrets are set
 
 Use the check results to diagnose setup. To retry with saved credentials, run `make bootstrap` with the same account, runner, and Worker URL. To check an existing setup after a manual correction, run `make doctor` again.
 
-## 6. Try it
+## 6. Run your first scan
 
-Open a pull request in a repository where the App is installed. The same runner serves repositories with different languages, as long as OSV-Scanner recognizes their dependency manifests or lockfiles. Each repository can optionally set its own policy in `.osv-pulse.yml`. Within a minute or two you should see:
+1. Open a **target repository** where you installed the App. Pick one with a supported dependency file such as `package-lock.json`, `go.mod`, or `requirements.txt`.
+2. Make a small change on a branch and open a pull request against the default branch. A README edit is enough to trigger a scan.
+3. Open the PR’s **Checks** tab and select **osv-pulse**. Look for the scan summary in **Conversation** if comments are enabled. The default policy compares the PR to its base, so existing findings on the base branch can still yield a passing PR check.
 
-- an `osv-pulse` check on the pull request
-- one summary comment in the conversation, updated on each push
-- inline annotations on lockfile lines where OSV-Scanner provides them
+If the check is missing, open **Actions** in the private runner repository, usually `osv-pulse-runner`. If a scan run appears, open it and inspect the first failing step. If no run appears, confirm that the App installation includes both the target and runner repositories, then run `make doctor` from your local clone.
+
+After the first scan, add more repositories through the same App installation. Each repository can optionally set a policy in `.osv-pulse.yml`. To enforce a passing check before merge, see [Branch protection](#branch-protection).
 
 To check that the Worker is reachable without opening a PR:
 
@@ -128,7 +126,18 @@ Which findings block is controlled by `.osv-pulse.yml`. See [the policy template
 
 ## Security note
 
-The App has `Contents: Read & write` instead of read-only. The Worker needs write access to the runner repository to create the scan job, and the runner uses the same App to check out the target repository. Tokens are short-lived and scoped to one repository per run. Keep the private key out of source control; the bootstrap stores it only in the `0600` state file and in the two secret stores.
+### Where bootstrap stores secrets
+
+| Location | What is stored there |
+| --- | --- |
+| Your computer, `~/.config/osv-pulse/setup.json` | App ID, original private key in PEM format, webhook secret, and setup metadata. The file lives outside the checkout and is written with permissions `0600`. |
+| Cloudflare, **Worker → Settings → Variables and Secrets** | `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY` (converted to PKCS#8), `RUNNER_OWNER`, and `RUNNER_REPO`. |
+| GitHub, **private runner → Settings → Secrets and variables → Actions** | `OSV_PULSE_APP_ID` and `OSV_PULSE_PRIVATE_KEY`. |
+| GitHub App settings | The matching webhook URL and webhook secret. Downloaded PEM files stay wherever your browser saved them. |
+
+Bootstrap saves the PEM contents in the setup file and leaves the downloaded PEM at its original path. The repository's [Git ignore rules](.gitignore) exclude `*.pem` anywhere in the checkout and `worker/.dev.vars`. Git ignore rules do not protect files already tracked. The tracked [`.dev.vars.example`](worker/.dev.vars.example) contains placeholders for local Worker development.
+
+The App needs `Contents: Read & write` for dispatch to the runner. The runner uses the App to check out target repositories. Installation tokens are short-lived and scoped to a single repository.
 
 ## Troubleshooting
 
@@ -152,5 +161,6 @@ In GitHub, install the App on the runner and your target repository, then open a
 | `App is not installed on <owner>` | Install from the URL the script printed, then press Enter again. |
 | `app_not_installed_on_runner` in Worker logs | The App installation must include the runner repo. Reinstall with that repo selected. |
 | Webhook signature check fails | Check Worker reachability and confirm that the Worker, App, and local setup state use the same webhook secret. |
+| Webhook signature check reports HTTP 403 | Check Cloudflare access rules for the webhook URL. |
 | No check appears on the PR | Confirm the App is installed on that repository. Check the runner's Actions tab for the scan. |
 | No PR comment appears | The App needs `Issues: Read & write`, and `on.pull_request.comment` must be `true`. |

@@ -15,9 +15,13 @@ const request: ScanRequest = {
   source: "osv-pulse",
   mode: "pr",
   event: "pull_request",
-  action: "opened",
+  action: "synchronize",
+  deliveryId: "test-delivery",
   repository: { fullName: "acme/shop", owner: "acme", name: "shop" },
   headSha: "a".repeat(40),
+  baseSha: "b".repeat(40),
+  pr: { number: 9, headRef: "feature", baseRef: "main" },
+  pusher: "developer",
   triggeredAt: "2026-11-20T00:00:00Z",
 };
 
@@ -53,7 +57,16 @@ describe("dispatchScan", () => {
     expect(dispatchCall[1].headers.authorization).toBe("Bearer ghs_scoped");
     const body = JSON.parse(dispatchCall[1].body);
     expect(body.event_type).toBe("osv-pulse-scan");
-    expect(body.client_payload).toEqual(request);
+    expect(Object.keys(body.client_payload).length).toBeLessThanOrEqual(10);
+    expect(body.client_payload).toEqual({
+      source: request.source,
+      mode: request.mode,
+      repository: request.repository,
+      headSha: request.headSha,
+      baseSha: request.baseSha,
+      pr: request.pr,
+      deliveryId: request.deliveryId,
+    });
   });
 
   it("fails clearly when the app is not installed on the runner", async () => {
