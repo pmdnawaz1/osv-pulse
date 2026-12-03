@@ -9,7 +9,7 @@ Set up the service with `make bootstrap` from a local clone of the [osv-pulse so
 1. Pick a **target repository** included in the App installation with a dependency file such as `package-lock.json`, `go.mod`, or `requirements.txt`.
 2. Open a pull request there. A small README change is enough to trigger the PR scan.
 3. In the target PR, open **Checks** and look for **osv-pulse**. The **Conversation** tab shows a summary if PR comments are enabled. The default PR policy compares the head and base scans and reports new findings.
-4. In this runner repository, open **Actions → osv-pulse scan** and select the run for the target repository. Expand **Scan and publish the check** for logs. Under **Artifacts**, download **osv-pulse-results**. The workflow retains available reports for 14 days. The archive can include `findings.csv`, `head.json`, `base.json`, and `head.sarif`.
+4. In this runner repository, open **Actions → osv-pulse scan** and select the run for the target repository. Automatic runs include the target repository in their title. Under **Artifacts**, download **osv-pulse-results** and open `summary.md` first. It contains the same scan summary as the check and PR comment, including the repo, commit, result, reported dependency files, and warnings. The archive can also include `findings.csv`, `head.json`, `base.json`, and `head.sarif`. GitHub retains available reports for 14 days.
 
 Set scan rules in an optional `.osv-pulse.yml` in the target repository. To enforce the check before merge, configure branch protection in that target repository. [Policy examples and branch protection](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#branch-protection)
 

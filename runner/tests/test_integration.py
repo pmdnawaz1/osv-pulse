@@ -143,6 +143,30 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(body["output"]["annotations"][0]["path"], "go.mod")
         self.assertEqual(body["output"]["annotations"][0]["start_line"], 7)
 
+    def test_clean_scan_summary_is_shared_by_artifact_check_and_comment(self):
+        self.scanner.write_text(
+            FAKE_SCANNER.replace('base = root.name == "base"', 'base = True')
+            + '\nprint(f"Scanned {root / \'go.mod\'} file and found 1 package", file=sys.stderr)\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(self.run_main(), 0)
+        report = (self.work / "summary.md").read_text().rstrip()
+        check = FakeGitHubClient.bodies[0]
+        self.assertIn("0 new vulnerabilities", report)
+        self.assertIn("`acme/shop`", report)
+        self.assertIn("- `go.mod`", report)
+        self.assertEqual(check["output"]["summary"], report)
+        self.assertEqual(check["details_url"], "https://github.com/acme/osv-pulse-runner/actions/runs/123456")
+        self.assertIn(report, FakeGitHubClient.comments[0]["body"])
+
+    def test_no_dependency_files_are_called_out(self):
+        self.scanner.write_text("#!/usr/bin/env python3\nraise SystemExit(128)\n", encoding="utf-8")
+        self.assertEqual(self.run_main(), 0)
+        report = (self.work / "summary.md").read_text()
+        self.assertIn("No dependency files scanned", report)
+        self.assertIn("No dependency files were found in the scanned paths.", report)
+        self.assertNotIn("No vulnerabilities found", report)
+
     def test_pre_existing_findings_are_not_counted(self):
         # Make the base scan report the same package by changing the fake script.
         self.scanner.write_text(FAKE_SCANNER.replace('root.name == "base"', 'False'), encoding="utf-8")

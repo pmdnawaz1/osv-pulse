@@ -55,11 +55,13 @@ def render_summary(
     baseline_count: int,
     ignored_count: int,
     annotations_truncated: bool,
+    no_dependency_files: bool = False,
+    include_context: bool = True,
 ) -> str:
     noun = "vulnerability" if len(findings) == 1 else "vulnerabilities"
     label = f"new {noun}" if mode == "pr" else noun
     lines = [
-        f"## osv-pulse: {len(findings)} {label} found",
+        "## No dependency files scanned" if no_dependency_files else f"## osv-pulse: {len(findings)} {label} found",
         "",
     ]
 
@@ -84,17 +86,17 @@ def render_summary(
                 )
             )
         if len(findings) > 25:
-            lines.append("", f"_...and {len(findings) - 25} more (see the job log)._")
+            lines.extend(["", f"_...and {len(findings) - 25} more. See the CSV report for the full list._"])
+    elif no_dependency_files:
+        lines.append("The scanner found no dependency files in the configured paths.")
     else:
         lines.append("No vulnerabilities found in the scanned paths.")
 
+    lines.extend(["", "### Scan details", ""])
+    if include_context:
+        lines.extend([f"- Commit: `{commit}`", f"- Trigger: `{mode}`"])
     lines.extend(
         [
-            "",
-            "### Scan details",
-            "",
-            f"- Commit: `{commit}`",
-            f"- Trigger: `{mode}`",
             f"- Fail at: `{config.fail_on_severity}`"
             + (" (warnings only)" if not config.block_merge else ""),
             f"- Config: `{config.config_file or 'defaults (no .osv-pulse.yml)'}`",
@@ -158,27 +160,37 @@ def main() -> int:
     token = _env("OSV_PULSE_TOKEN")
     client = GitHubClient(token) if token else None
 
-    def publish(conclusion: str, title: str, summary: str, annotations: list[dict[str, Any]] | None = None) -> None:
+    def publish(conclusion: str, title: str, summary: str, annotations: list[dict[str, Any]] | None = None) -> str:
+        report = (
+            f"# osv-pulse scan summary\n\n"
+            f"- Repository: `{owner}/{repo_name}`\n"
+            f"- Commit: `{head_sha}`\n"
+            f"- Trigger: `{mode}`\n"
+            f"- Check result: **{conclusion}**\n\n"
+            f"{summary}"
+        ).rstrip()
+        (work_dir / "summary.md").write_text(report + "\n", encoding="utf-8")
         body: dict[str, Any] = {
             "name": "osv-pulse",
             "head_sha": head_sha,
             "status": "completed",
             "conclusion": conclusion,
             "completed_at": _now(),
-            "details_url": "https://osv.dev",
-            "output": {"title": title, "summary": summary[:65000], "text": ""},
+            "details_url": job_run_url() or "https://osv.dev",
+            "output": {"title": title, "summary": report[:65000], "text": ""},
         }
         if annotations:
             body["output"]["annotations"] = annotations
 
         if client is None:
-            print(f"[osv-pulse] {conclusion}: {title}\n{summary}", flush=True)
-            return
-        status, response = client.create_check_run(owner, repo_name, body)
-        if status >= 400:
-            print(f"[osv-pulse] could not publish check: HTTP {status} {response}", flush=True)
+            print(f"[osv-pulse] {conclusion}: {title}\n{report}", flush=True)
         else:
-            print(f"[osv-pulse] published check: {conclusion}", flush=True)
+            status, response = client.create_check_run(owner, repo_name, body)
+            if not 200 <= status < 300:
+                print(f"[osv-pulse] could not publish check: HTTP {status} {response}", flush=True)
+            else:
+                print(f"[osv-pulse] published check: {conclusion}", flush=True)
+        return report
 
     def publish_pr_comment(summary: str) -> None:
         if client is None or not owner or not repo_name or pr_number is None:
@@ -197,10 +209,9 @@ def main() -> int:
         else:
             status, response = client.create_issue_comment(owner, repo_name, pr_number, body)
             action = "created"
-        if status >= 400:
+        if not 200 <= status < 300:
             print(
-                f"[osv-pulse] could not {action} PR comment: HTTP {status} {response}. "
-                "The App needs Issues: read and write to post comments.",
+                f"[osv-pulse] could not post or update the PR comment: HTTP {status} {response}",
                 flush=True,
             )
         else:
@@ -209,7 +220,7 @@ def main() -> int:
     try:
         config = load_config(target)
     except ConfigError as exc:
-        publish("failure", "Invalid .osv-pulse.yml", f"Fix the config file and rerun.\n\n{exc}")
+        publish("failure", "Invalid .osv-pulse.yml", f"## Invalid .osv-pulse.yml\n\nFix the config file and rerun.\n\n{exc}")
         print(f"[osv-pulse] config error: {exc}", file=sys.stderr, flush=True)
         return 1
 
@@ -217,7 +228,7 @@ def main() -> int:
         publish(
             "neutral",
             "Scan skipped by configuration",
-            f"The `{mode}` trigger is disabled in `{config.config_file or 'defaults'}`.",
+            f"## Scan skipped by configuration\n\nThe `{mode}` trigger is disabled in `{config.config_file or 'defaults'}`.",
         )
         return 0
 
@@ -233,10 +244,12 @@ def main() -> int:
             print(f"[osv-pulse] SARIF scan skipped: {exc}", flush=True)
 
         findings = list(head.findings)
+        warnings = list(head.warnings)
         baseline_count = 0
         base_raw = work_dir / "base.json"
         if mode == "pr" and config.pr_diff_only and base_dir and base_dir.is_dir():
             baseline = scanner.run(base_dir, base_raw)
+            warnings.extend(f"Base scan: {warning}" for warning in baseline.warnings)
             baseline_keys = {item.key for item in baseline.findings}
             before = len(findings)
             findings = [item for item in findings if item.key not in baseline_keys]
@@ -276,21 +289,37 @@ def main() -> int:
             baseline_count=baseline_count,
             ignored_count=ignored_count,
             annotations_truncated=truncated,
+            no_dependency_files=head.exit_code == 128,
+            include_context=False,
         )
-        for warning in head.warnings:
-            summary += f"\n> Note: {warning}"
-        publish(conclusion, f"osv-pulse: {len(findings)} finding(s)", summary, annotations)
-        print(summary, flush=True)
+        summary += "\n\n### Dependency files\n"
+        if head.dependency_files:
+            count = len(head.dependency_files)
+            noun = "file" if count == 1 else "files"
+            summary += f"\nThe scanner reported {count} dependency {noun} on the target commit.\n\n"
+            for path in head.dependency_files[:25]:
+                safe_path = json.dumps(path, ensure_ascii=False)[1:-1].replace("`", "\\u0060")
+                summary += f"- `{safe_path}`\n"
+            if len(head.dependency_files) > 25:
+                summary += f"- {len(head.dependency_files) - 25} additional files. See the scanner log.\n"
+        elif head.exit_code != 128:
+            summary += "\nThe scanner did not report a file list.\n"
+        if warnings:
+            summary += "\n### Warnings\n\n" + "\n".join(f"- {warning}" for warning in warnings)
+        title = "No dependency files scanned" if head.exit_code == 128 else f"osv-pulse: {len(findings)} finding(s)"
+        report = publish(conclusion, title, summary, annotations)
+        if client:
+            print(report, flush=True)
         if mode == "pr" and config.pr_comment_enabled:
             try:
-                publish_pr_comment(summary)
+                publish_pr_comment(report)
             except Exception as exc:
                 print(f"[osv-pulse] PR comment skipped: {exc}", flush=True)
         return 0
     except Exception as exc:
         traceback.print_exc()
         # Infrastructure problems should not block a pull request.
-        publish("neutral", "osv-pulse could not finish", f"Scan error: {exc}")
+        publish("neutral", "osv-pulse could not finish", f"## Scan could not finish\n\n{exc}")
         return 1
 
 

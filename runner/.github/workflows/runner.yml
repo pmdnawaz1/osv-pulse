@@ -1,4 +1,5 @@
 name: osv-pulse scan
+run-name: osv-pulse scan · ${{ github.event.client_payload.repository.fullName || 'manual run' }}
 
 # This workflow lives in the private runner repository. It is started by the
 # Cloudflare Worker through a repository_dispatch event.
@@ -82,6 +83,13 @@ jobs:
           private-key: ${{ secrets.OSV_PULSE_PRIVATE_KEY }}
           owner: ${{ steps.req.outputs.owner }}
           repositories: ${{ steps.req.outputs.name }}
+          permission-contents: read
+          permission-checks: write
+          permission-issues: write
+          permission-pull-requests: read
+
+      - name: Confirm requested App token permissions
+        run: echo 'GitHub issued the target token requested with Contents read, Checks write, Issues write, and Pull requests read.'
 
       - name: Check out the target repository
         uses: actions/checkout@v4

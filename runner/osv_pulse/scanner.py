@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,7 @@ class ScanResult:
     raw: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
     exit_code: int = 0
+    dependency_files: list[str] = field(default_factory=list)
 
 
 class Scanner:
@@ -88,9 +90,24 @@ class Scanner:
         elif completed.returncode not in (128,):
             warnings.append("osv-scanner did not write a result file.")
 
+        # Clean files are absent from the JSON findings. Use the scanner's
+        # progress lines for coverage and the JSON sources as a fallback.
+        sources = set(re.findall(r"^Scanned (.+) file and found \d+ packages?\s*$", completed.stderr, re.MULTILINE))
+        for result in raw.get("results", []):
+            path = result.get("source", {}).get("path")
+            if path:
+                sources.add(path)
+        files = []
+        for source in sources:
+            path = Path(source)
+            if path.is_absolute() and path.is_relative_to(target):
+                path = path.relative_to(target)
+            files.append(path.as_posix())
+
         return ScanResult(
             findings=parse_findings(raw, target),
             raw=raw,
             warnings=warnings,
             exit_code=completed.returncode,
+            dependency_files=sorted(set(files)),
         )

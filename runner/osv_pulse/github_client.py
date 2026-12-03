@@ -42,6 +42,12 @@ class GitHubClient:
             except urllib.error.HTTPError as exc:
                 text = exc.read().decode("utf-8", errors="replace")
                 error: dict[str, Any] = {"message": text[:1000]}
+                accepted_permissions = exc.headers.get("X-Accepted-GitHub-Permissions")
+                if accepted_permissions:
+                    error["accepted_permissions"] = accepted_permissions
+                request_id = exc.headers.get("X-GitHub-Request-Id")
+                if request_id:
+                    error["request_id"] = request_id
                 if 500 <= exc.code < 600 and attempt < 2:
                     last_error = (exc.code, error)
                     time.sleep(2**attempt)

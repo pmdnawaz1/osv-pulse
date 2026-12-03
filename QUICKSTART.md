@@ -66,7 +66,9 @@ Retries reuse a populated runner. To update its files, use [Update an existing r
 1. Open a **target repo** in GitHub. Make a small change, such as editing its README, and open a pull request. On an already-open PR, push a new commit to its branch. The App does not backfill old PRs when installed.
 2. On the PR, open **Checks → osv-pulse**. With default policy, the scan compares the PR to its base and only counts new findings. A passing check can still show that it excluded existing findings.
 3. In **Conversation**, look for the osv-pulse summary comment. The comment needs PR comments enabled and **Issues: Read and write** granted on the installation.
-4. For logs or reports, go to the **private runner** on GitHub. Open **Actions → osv-pulse scan** and select the run for your target repo. Download **osv-pulse-results** when available. Artifacts can contain `findings.csv`, scanner JSON, and SARIF.
+4. For logs or reports, go to the **private runner** on GitHub. Open **Actions → osv-pulse scan** and select the run for your target repo. Download **osv-pulse-results** and open `summary.md` for the same summary shown in the check and PR comment. For detailed data, use `findings.csv`, scanner JSON, or SARIF when present.
+
+For email updates, subscribe to the target PR and enable email in your GitHub notification settings. GitHub Actions completion emails apply to runs you trigger. Automatic scans dispatched by the App may not send you a workflow email. [GitHub Actions notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)
 
 If you picked **All repositories**, newly created repos in the same account are covered by that installation. If you selected specific repos, add each new target through the App installation settings. Each target can optionally set its own [scan policy](README.md#configuration).
 
