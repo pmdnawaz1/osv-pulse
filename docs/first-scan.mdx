@@ -1,0 +1,28 @@
+---
+title: Run a first scan
+description: Queue a baseline scan of the installed repositories and find the combined report.
+---
+
+Bootstrap offers to scan all covered repositories as its last step. If you choose **No**, setup and normal PR scanning are ready. Start the baseline later from the source checkout:
+
+```bash
+make first-scan
+```
+
+The command prints a link in the private runner's **Actions** tab. It returns after queuing the job, so you can close your terminal.
+
+## Follow progress
+
+1. Open the linked **osv-pulse first scan** run.
+2. Open **Scan installed repositories** to see progress. The runner scans up to three default branches at a time. It skips the runner itself and reports archived, disabled, or empty repositories as skipped.
+3. When it finishes, open the run summary. Download **osv-pulse-first-scan** and open `summary.md` for links to individual repo reports. Use `results.csv` for the full table.
+
+These are private baseline results. The queue writes its reports in the runner and posts no checks or comments on the target repositories.
+
+## Retry one repo
+
+```bash
+make first-scan ARGS="--target my-org/my-repo"
+```
+
+A large installation can take time and uses the owner account's Actions allowance. If the first scan workflow is missing in an existing runner, merge the latest [runner update](/updates) first.

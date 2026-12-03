@@ -1,0 +1,16 @@
+---
+title: Read PR scan results
+description: Find the check, Conversation summary, and full scan reports.
+---
+
+Open a pull request in a **target repository** covered by the App. A README edit is enough to trigger a scan if the repo has a supported dependency file such as `package-lock.json`, `go.mod`, or `requirements.txt`. For an existing PR, push a new commit to its branch. Installing the App does not scan PRs that were already open.
+
+| Where | What to look for |
+| --- | --- |
+| Target PR → **Checks → osv-pulse** | The result and scan summary for the PR commit |
+| Target PR → **Conversation** | The summary comment if PR comments are enabled and the installed App can write them |
+| Private runner → **Actions → osv-pulse scan** | The run log and its **osv-pulse-results** download |
+
+Open `summary.md` in the ZIP for the repo, commit, dependency files, outcome, and warnings. For detailed data, use `findings.csv`, the scanner JSON, and SARIF if present.
+
+The default PR scan compares findings with the base commit. A passing check can still report that it excluded older findings. To make this check block a merge, require `osv-pulse` in the target repository's branch protection or ruleset. [Configure thresholds and triggers](/policy)

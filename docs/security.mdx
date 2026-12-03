@@ -1,0 +1,26 @@
+---
+title: Permissions and secrets
+description: See which credentials bootstrap stores and what the App can access.
+---
+
+| GitHub App permission | Access | Purpose |
+| --- | --- | --- |
+| Checks | Read and write | Publish checks to target commits |
+| Contents | Read and write | Start the runner scan and allow target checkout |
+| Issues | Read and write | Post and update PR Conversation comments |
+| Pull requests | Read-only | Receive PR events |
+
+The App subscribes to **Pull request** and **Push**. GitHub can require the account owner to approve permission changes on an existing installation.
+
+## Where credentials live
+
+| Location | What bootstrap saves |
+| --- | --- |
+| Your computer at `~/.config/osv-pulse/setup.json` | App ID, original key, webhook secret, and setup metadata. The file uses permissions `0600`. |
+| Cloudflare Worker secrets | Webhook secret, App ID, converted PEM key, and runner location |
+| Private runner Actions secrets | App ID and PEM key |
+| GitHub App settings | Webhook URL and matching webhook secret |
+
+Bootstrap leaves a downloaded PEM at its original path. Git ignores PEM files and `worker/.dev.vars` when they are untracked. Use `worker/.dev.vars` for local Worker development. GitHub scans use the deployed Worker credentials.
+
+Keep the runner private because scan logs and artifacts can contain target repository dependency details. The runner uses short-lived scoped tokens and scans dependency files without running the target repository's build or install scripts. [Security reporting policy](https://github.com/pmdnawaz1/osv-pulse/blob/main/SECURITY.md)

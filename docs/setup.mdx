@@ -1,0 +1,36 @@
+---
+title: Set up osv-pulse
+description: Connect GitHub and Cloudflare, run bootstrap, and verify your first PR.
+---
+
+## 1. Prepare your computer
+
+Choose the personal GitHub account or organization that will own the App and private runner. You need permission to register and install an App and create a private repository. Install Git, Make, Python 3.10+, Node.js 24 LTS, OpenSSL, and GitHub CLI. Have your Cloudflare account ready.
+
+```bash
+gh auth login
+git clone https://github.com/pmdnawaz1/osv-pulse.git
+cd osv-pulse
+make worker-deps
+(cd worker && npx wrangler login)
+```
+
+## 2. Run bootstrap
+
+Run `make bootstrap` from the **osv-pulse source checkout**. Bootstrap deploys the Worker, prepares the private runner, configures secrets, and checks the result.
+
+When GitHub opens in your browser, confirm the App registration and approve the installation. Select **All repositories** to cover new repositories in the same account automatically. If you choose selected repositories, include the private runner and every target you want to scan.
+
+Bootstrap asks whether to run a first scan after setup passes. Choose **Yes** to queue it, or **No** and run it later from the terminal. [First scan walkthrough](/first-scan)
+
+Use `make bootstrap ARGS="--dry-run"` to preview the plan or `make bootstrap ARGS="--verbose"` for timing and exit codes.
+
+## Reuse an existing App
+
+Run bootstrap with the same settings to reuse its saved setup. If it asks whether to use an existing App, answer yes. Confirm that the App webhook points to the Worker URL printed in the terminal. Enter the App ID, matching webhook secret, and a path to its PEM key, such as `~/Downloads/osv-pulse.private-key.pem` or `../keys/osv-pulse.private-key.pem`. Enter the filename as plain text without quotes.
+
+If GitHub opens a permissions page, save the requested permissions and approve them on the installation. Bootstrap verifies the accepted permissions before reporting success. [Secret locations and permissions](/security)
+
+## 3. Verify setup
+
+Run `make doctor` from this checkout anytime to check the signed webhook, App permissions, and runner setup. Open a PR in a target repository to verify the full pipeline. [Find the check and comment](/pull-requests)

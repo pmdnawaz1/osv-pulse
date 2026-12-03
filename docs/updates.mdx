@@ -1,0 +1,20 @@
+---
+title: Update the Worker and runner
+description: Apply a release without recreating the App or replacing secrets.
+---
+
+Run update commands from the **osv-pulse source checkout**.
+
+| What changed | What to run |
+| --- | --- |
+| Private runner workflow, scanner, or reports | `make update-runner`, then review and merge its PR in the private runner |
+| Cloudflare Worker | `make deploy`, then check your Worker URL at `/health` |
+| App permissions or setup | `make bootstrap` with the same settings, then approve any request GitHub opens |
+
+Preview runner changes with `make update-runner ARGS="--dry-run"`. Bootstrap reuses existing runner files, so use the update PR to install new runner features.
+
+## Release notifications
+
+The Worker reports its version at `/health`. A completed scan includes the runner version in its summary. The private runner's **Check for osv-pulse releases** workflow checks daily and opens an issue when a newer stable release is available for an installed component. Run it manually from **Actions** if you want to check immediately.
+
+When an update issue appears, check out the named source tag and follow its instructions. [Source releases](https://github.com/pmdnawaz1/osv-pulse/releases)

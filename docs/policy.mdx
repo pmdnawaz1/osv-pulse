@@ -1,0 +1,31 @@
+---
+title: Set a scan policy
+description: Choose scan triggers, thresholds, exceptions, and repository paths.
+---
+
+Place an optional `.osv-pulse.yml` at the root of the **target repository**. By default, PRs report new findings, merges get a full scan, direct pushes are skipped, and findings rated High or Critical can fail a check.
+
+This example enables full scans on direct pushes to `main` and limits scans to the `apps` directory.
+
+```yaml
+version: 1
+on:
+  pull_request:
+    diff_only: true
+    comment: true
+  push:
+    enabled: true
+    branches: [main]
+policy:
+  fail_on_severity: HIGH
+  block_merge: true
+scan:
+  paths: [apps]
+  exclude_paths: ["apps/archive/**"]
+```
+
+- Set `block_merge: false` for warnings without a failing check. GitHub only enforces a failing check when your target repository requires it.
+- Use `ignore_cves` for advisory exceptions. Include a reason and an expiry date for temporary exceptions.
+- Set `on.pull_request.comment: false` to keep the check and omit the Conversation summary.
+
+[Full policy example](https://github.com/pmdnawaz1/osv-pulse/blob/main/osv-pulse.example.yml) · [Ready-to-copy policies](https://github.com/pmdnawaz1/osv-pulse/tree/main/templates)

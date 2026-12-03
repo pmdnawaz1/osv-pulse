@@ -60,6 +60,19 @@ make local-scan ARGS="--repo /path/to/test-repo --format json"
 
 Include the trigger (pull request, merge, or push), the Worker response if you have it, and the runner job log with secrets removed. A sample `.osv-pulse.yml` helps too.
 
+## Edit the documentation site
+
+Edit the pages in `docs/` and add new pages to `docs/docs.json`. Use standard Markdown in the MDX files so both Mintlify and the GitHub Pages build can render them. Link to documentation pages with their root-relative slug, such as `/first-scan`. The Pages builder rewrites those links for the project subdirectory.
+
+For a Mintlify preview, run `cd docs && npx mint dev`. To test the static build locally:
+
+```bash
+python -m pip install -r docs/requirements-pages.txt
+python scripts/build_docs.py --out /tmp/osv-pulse-docs
+```
+
+Changes to the docs on `main` deploy through the **Deploy documentation to GitHub Pages** workflow. GitHub Pages uses Zensical to render the shared Mintlify-compatible source. [Published documentation](https://pmdnawaz1.github.io/osv-pulse/)
+
 ## Publishing a release
 
 Update `runner/osv_pulse/release.json` with the next `MAJOR.MINOR.PATCH` version. The Worker and runner both read this file. Merge the version change and wait for the checks to pass on that commit. Tag that exact commit with the same version and push the tag. For version `1.1.0`, replace `TESTED_COMMIT_SHA` with that commit's SHA:

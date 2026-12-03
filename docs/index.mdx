@@ -1,0 +1,17 @@
+---
+title: osv-pulse documentation
+description: Set up dependency scanning across your GitHub repositories.
+---
+
+Use one GitHub App to scan dependency files across multiple repositories. A Cloudflare Worker receives GitHub events. A private GitHub Actions runner uses OSV-Scanner and publishes checks back to the repository being scanned.
+
+| I want to… | Start here |
+| --- | --- |
+| Install the App and connect my repositories | [Set up osv-pulse](/setup) |
+| Scan everything the App can access | [Run a first scan](/first-scan) |
+| See a check, comment, or downloadable report | [Read PR scan results](/pull-requests) |
+| Decide what should fail a check | [Set a scan policy](/policy) |
+| Update an existing installation | [Update the Worker and runner](/updates) |
+| Find out why a scan did not run | [Troubleshoot a scan](/troubleshooting) |
+
+Target repositories share the runner workflow. Add an optional policy in a target repo when it needs different scan rules.

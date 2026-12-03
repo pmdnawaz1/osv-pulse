@@ -1,0 +1,32 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "osv-pulse",
+  "description": "Dependency checks for multiple GitHub repositories from one GitHub App.",
+  "colors": {
+    "primary": "#087F73",
+    "light": "#5EEAD4",
+    "dark": "#087F73"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": ["index", "setup", "first-scan", "pull-requests"]
+      },
+      {
+        "group": "Configure and maintain",
+        "pages": ["policy", "updates", "troubleshooting", "security"]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/pmdnawaz1/osv-pulse",
+          "icon": "github"
+        }
+      ]
+    }
+  }
+}

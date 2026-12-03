@@ -2,6 +2,8 @@
 
 **Dependency checks for multiple GitHub repositories from one GitHub App.**
 
+[Read the documentation](https://pmdnawaz1.github.io/osv-pulse/)
+
 Install the App on the repositories you want to scan. A Cloudflare Worker receives GitHub events, and one private GitHub Actions runner uses OSV-Scanner to scan dependency files. Each target repository can set its own policy without adding a workflow file. [OSV-Scanner](https://github.com/google/osv-scanner)
 
 ## Get started

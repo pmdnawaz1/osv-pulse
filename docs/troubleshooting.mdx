@@ -1,0 +1,20 @@
+---
+title: Troubleshoot a scan
+description: Follow the event from GitHub delivery to check and comment.
+---
+
+Start with `make doctor` in your source checkout. For a specific PR, use the first place the result is missing.
+
+| What you see | Next check |
+| --- | --- |
+| No scan in the private runner | In the App settings, open **Advanced → Recent Deliveries** and find the PR event. Open **Response** and read the JSON body. |
+| Webhook got `401` | Check that the deployed Worker and GitHub App share the same webhook secret. |
+| Webhook got `502` | Read its error and details. The Worker received the event but could not start the runner. |
+| Runner starts but there is no check | In the private runner's **Actions** tab, open the run and inspect the first failing step. |
+| Check is present but the comment is missing | Check the target policy and the token's comment error in the runner log. A `403` can indicate GitHub hasn't applied the required write permission to the installation. Check **Installed App permissions** in `make doctor`. |
+| Push check says skipped | Check the push setting in the target policy. A PR scan can run separately on the same commit. |
+| No dependency files were scanned | Check the target commit for supported files inside `scan.paths`. |
+
+After fixing a failed delivery, select **Redeliver** on the event for the current PR commit. For an updated PR, use the `pull_request.synchronize` event. GitHub's `check_suite` events are ignored.
+
+GitHub's Actions emails cover runs you trigger. For automatic scan updates, subscribe to the target PR and enable email in your notification settings. [GitHub workflow notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)
