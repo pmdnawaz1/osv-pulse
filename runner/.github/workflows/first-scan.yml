@@ -1,0 +1,63 @@
+name: osv-pulse first scan
+run-name: First scan · ${{ inputs.target || inputs.installation_id || 'all installed repositories' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      installation_id:
+        description: Installation ID supplied by bootstrap (optional for manual runs)
+        type: string
+      target:
+        description: Retry one repository (owner/repo), or leave blank for all
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osv-pulse-first-scan
+
+jobs:
+  scan:
+    name: Scan installed repositories
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install runner dependencies
+        run: pip install -r osv_pulse/requirements.txt
+      - name: Install OSV-Scanner
+        env:
+          OSV_SCANNER_VERSION: v2.7.1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/osv-scanner"
+          cd "$RUNNER_TEMP/osv-scanner"
+          release="https://github.com/google/osv-scanner/releases/download/$OSV_SCANNER_VERSION"
+          curl -fsSLO "$release/osv-scanner_linux_amd64"
+          curl -fsSLO "$release/osv-scanner_SHA256SUMS"
+          grep 'osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum --check -
+          chmod +x osv-scanner_linux_amd64
+          echo "OSV_SCANNER_BIN=$PWD/osv-scanner_linux_amd64" >> "$GITHUB_ENV"
+      - name: Run the first scan queue
+        timeout-minutes: 285
+        env:
+          OSV_PULSE_APP_ID: ${{ secrets.OSV_PULSE_APP_ID }}
+          OSV_PULSE_PRIVATE_KEY: ${{ secrets.OSV_PULSE_PRIVATE_KEY }}
+          OSV_PULSE_INSTALLATION_ID: ${{ inputs.installation_id }}
+          OSV_PULSE_FIRST_SCAN_TARGET: ${{ inputs.target }}
+          OSV_PULSE_WORKDIR: ${{ runner.temp }}/osv-pulse-first-scan
+        run: python3 -m osv_pulse.first_scan
+      - name: Keep first scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: osv-pulse-first-scan
+          path: ${{ runner.temp }}/osv-pulse-first-scan
+          if-no-files-found: ignore
+          retention-days: 14

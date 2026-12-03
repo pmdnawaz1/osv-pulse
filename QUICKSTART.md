@@ -36,6 +36,7 @@ make bootstrap
 2. It creates or reuses the private runner, configures the Worker and runner secrets, and saves setup credentials locally for retries.
 3. When GitHub opens the installation page, choose **All repositories** or select both the private runner and the target repositories. The fresh installation requests **Issues: Read and write** so it can post PR summary comments. Approve the installation in GitHub, then press Enter in the terminal.
 4. Bootstrap checks the setup. If a check fails, follow the message for that row. You can repeat the checks anytime with `make doctor`.
+5. When bootstrap asks **Start the first scan now?**, choose **Yes** to queue it or **No** to run it later. Setup is complete either way, so PR scans can start immediately. [First scan across your repos](#first-scan-across-your-repos)
 
 To preview setup, use `make bootstrap ARGS="--dry-run"`. To see tool names, timings, and exit codes, use `make bootstrap ARGS="--verbose"`.
 
@@ -59,7 +60,28 @@ Retries reuse a populated runner. To update its files, use [Update an existing r
 | `make bootstrap ARGS="--app-name osv-pulse-staging"` | Choose a name for a new App. |
 | `make bootstrap ARGS="--worker-url https://osv-pulse.example.workers.dev"` | Skip deployment. Wrangler still uploads secrets to the Worker named in `worker/wrangler.toml`, which must match that URL. |
 
-`--app-owner` selects a different account for the App registration. `--yes` skips the initial confirmation. If the browser callback fails, paste the full redirect URL when prompted within one hour of starting the registration.
+`--app-owner` selects a different account for the App registration. `--yes` skips the initial confirmation and leaves the first scan for later. If the browser callback fails, paste the full redirect URL when prompted within one hour of starting the registration.
+
+## First scan across your repos
+
+If you chose **No** during bootstrap, run this from your local **osv-pulse** checkout whenever you're ready:
+
+```sh
+make first-scan
+```
+
+The command prints a link to **First scan** in the private runner's **Actions** tab. It returns after queuing the run, so you can close the terminal. The run reads the App's repository list, skips the runner itself, and scans up to three default branches at a time. Archived, disabled, and empty repositories appear as skipped.
+
+Open the run to see progress in its log. When it finishes, the run summary shows the result for each repo. Download **osv-pulse-first-scan**, open `summary.md`, and follow the links to individual reports. The ZIP also includes `results.csv` for the full table. These baseline reports stay in the private runner. They do not post checks or comments on target repos.
+
+To retry just one repository, or use a different runner:
+
+```sh
+make first-scan ARGS="--target my-org/my-repo"
+make first-scan ARGS="--repo my-org/sec-scans"
+```
+
+This is one GitHub Actions job and uses your runner account's Actions time. For a large installation, check progress in the run log. Retry individual repos if the job reaches its time limit. If your runner predates the first-scan feature, run `make update-runner` and merge its PR before queuing.
 
 ## 3. Run your first scan
 

@@ -26,7 +26,8 @@ def git(*args: str, cwd: Path = ROOT) -> str:
 def copy_tracked_runner_files(destination: Path) -> None:
     paths = git(
         "ls-files", "-z", "--", "runner/.github/workflows/runner.yml",
-        "runner/.github/workflows/check-release.yml", "runner/osv_pulse", "runner/README.md",
+        "runner/.github/workflows/check-release.yml", "runner/.github/workflows/first-scan.yml",
+        "runner/osv_pulse", "runner/README.md",
     )
     files = [Path(name).relative_to("runner") for name in paths.split("\0") if name]
     for relative in files:

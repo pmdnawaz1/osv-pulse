@@ -9,10 +9,29 @@ sys.path.insert(0, str(SCRIPTS))
 
 import bootstrap  # noqa: E402
 from bootstrap import CallbackHandler, build_manifest, copy_runner_files, create_runner_repo, set_runner_secrets, wait_for_code  # noqa: E402
+from first_scan import start_first_scan  # noqa: E402
 from setup_common import REQUIRED_APP_EVENTS, REQUIRED_APP_PERMISSIONS, SetupError, hide_secrets  # noqa: E402
 
 
 class SetupTests(unittest.TestCase):
+    def test_declining_a_first_scan_leaves_it_unqueued(self):
+        responses = [(0, {"private": True, "default_branch": "main"}), (0, {"workflow_runs": []})]
+        with patch("first_scan.gh_api", side_effect=responses) as api, patch("builtins.input", return_value="n"):
+            start_first_scan("acme/runner", installation_id="456", offer=True)
+        self.assertEqual([call.args[0] for call in api.call_args_list], ["GET", "GET"])
+
+    def test_first_scan_queues_selected_target_on_default_branch(self):
+        responses = [
+            (0, {"private": True, "default_branch": "trunk"}),
+            (0, {"workflow_runs": []}),
+            (0, {"html_url": "https://github.com/acme/runner/actions/runs/1"}),
+        ]
+        with patch("first_scan.gh_api", side_effect=responses) as api:
+            start_first_scan("acme/runner", target="acme/shop")
+        api.assert_called_with("POST", "/repos/acme/runner/actions/workflows/first-scan.yml/dispatches", {
+            "ref": "trunk", "inputs": {"installation_id": "", "target": "acme/shop"},
+        })
+
     def test_github_api_retries_connection_errors_for_reads_only(self):
         import setup_common
 
@@ -32,7 +51,7 @@ class SetupTests(unittest.TestCase):
         responses = [
             (200, {"permissions": permissions}),
             (200, {"html_url": url, "permissions": {**permissions, "issues": "read"}}),
-            (200, {"html_url": url, "permissions": permissions}),
+            (200, {"id": 456, "html_url": url, "permissions": permissions}),
         ]
         with patch("bootstrap.app_jwt", return_value="jwt"):
             with patch("bootstrap.api_with_token", side_effect=responses):
@@ -78,6 +97,7 @@ class SetupTests(unittest.TestCase):
             copy_runner_files(exported)
             workflow = (exported / ".github/workflows/runner.yml").read_text()
             self.assertTrue((exported / ".github/workflows/check-release.yml").is_file())
+            self.assertTrue((exported / ".github/workflows/first-scan.yml").is_file())
             for path in ("osv_pulse/requirements.txt", "osv_pulse/main.py"):
                 self.assertTrue((exported / path).is_file(), path)
             self.assertIn("osv-pulse-scripts/osv_pulse/requirements.txt", workflow)

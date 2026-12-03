@@ -4,7 +4,13 @@ This private repository runs dependency scans for the repositories covered by yo
 
 Set up the service with `make bootstrap` from a local clone of the [osv-pulse source repository](https://github.com/pmdnawaz1/osv-pulse). Bootstrap creates or reuses this private repository, configures its Actions secrets, and checks that the App can access it. [Quickstart](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md)
 
-## Run your first scan
+## First scan across installed repos
+
+Bootstrap offers to queue a first scan after setup. If you chose to run it later, use `make first-scan` from the osv-pulse source checkout. Open **Actions → osv-pulse first scan** in this private runner and select the run. Its log shows progress. Its finished summary and **osv-pulse-first-scan** artifact show one row per repo, with links to the individual reports inside the archive. The initial reports stay in this runner.
+
+To retry one repo, run `make first-scan ARGS="--target OWNER/REPO"`. [First scan walkthrough](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#first-scan-across-your-repos)
+
+## Run a PR scan
 
 1. Pick a **target repository** included in the App installation with a dependency file such as `package-lock.json`, `go.mod`, or `requirements.txt`.
 2. Open a pull request there. A small README change is enough to trigger the PR scan.
@@ -40,6 +46,7 @@ The App installation must include this runner and every target repository. The w
 ## Update this runner
 
 - `.github/workflows/runner.yml` handles the `repository_dispatch` event `osv-pulse-scan`, checks out the target and PR base when applicable, verifies the OSV-Scanner download, and runs the scanner orchestration.
+- `.github/workflows/first-scan.yml` runs the baseline queue in this repository.
 - `osv_pulse/` contains the Python code and `requirements.txt` used by that workflow.
 
 Run `make update-runner` from the **osv-pulse source checkout**. Open the PR it prints, review the changes, and merge it **in this private runner**. Future scans use the merged version. Scan summaries show the runner version under **Scan details**. [Runner update instructions](https://github.com/pmdnawaz1/osv-pulse/blob/main/QUICKSTART.md#update-an-existing-runner)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import shutil
@@ -17,6 +16,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "runner"))
+
+from osv_pulse.app_auth import app_jwt as sign_app_jwt  # noqa: E402
+
 WORKER_DIR = ROOT / "worker"
 STATE_PATH = Path.home() / ".config" / "osv-pulse" / "setup.json"
 
@@ -167,34 +170,11 @@ def api_failure(status: int, detail: Any) -> str:
     return f"HTTP {status}"
 
 
-def b64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
 def app_jwt(app_id: str, private_key: str) -> str:
-    now = int(time.time())
-    header = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
-    payload = b64url(
-        json.dumps(
-            {"iat": now - 60, "exp": now + 540, "iss": str(app_id).strip()},
-            separators=(",", ":"),
-        ).encode()
-    )
-    with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp) / "app"
-        key_path = base.with_suffix(".pem")
-        input_path = base.with_suffix(".in")
-        sig_path = base.with_suffix(".sig")
-        key_path.write_text(private_key if private_key.endswith("\n") else private_key + "\n", encoding="utf-8")
-        os.chmod(key_path, 0o600)
-        input_path.write_bytes(f"{header}.{payload}".encode())
-        signed = run(
-            ["openssl", "dgst", "-sha256", "-sign", str(key_path), "-out", str(sig_path), str(input_path)],
-            check=False,
-        )
-        if signed.returncode != 0:
-            raise SetupError(f"could not sign the App JWT: {signed.stderr.strip()}")
-        return f"{header}.{payload}.{b64url(sig_path.read_bytes())}"
+    try:
+        return sign_app_jwt(app_id, private_key)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        raise SetupError(str(exc)) from exc
 
 
 def save_state(state: dict[str, Any]) -> None:

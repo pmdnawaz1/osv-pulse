@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 
 .PHONY: help setup worker-deps worker-dev worker-test runner-test test check \
-	install-scanner local-scan send-test-webhook example-findings bootstrap doctor deploy update-runner
+	install-scanner local-scan send-test-webhook example-findings bootstrap doctor deploy update-runner first-scan
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -50,6 +50,9 @@ doctor: ## Check the setup and explain how to fix failures
 
 update-runner: ## Open a pull request to update the private runner
 	python3 scripts/update_runner.py $(ARGS)
+
+first-scan: ## Queue initial dependency scans in the private runner
+	python3 scripts/first_scan.py $(ARGS)
 
 deploy: ## Deploy the Worker to Cloudflare
 	cd worker && npm run deploy

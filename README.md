@@ -10,6 +10,8 @@ Install the App on the repositories you want to scan. A Cloudflare Worker receiv
 2. Open a PR in a **target repository** where the App is installed. A small README change is enough. Look under **Checks → osv-pulse** for the result and **Conversation** for the summary comment. [First-scan walkthrough](QUICKSTART.md#3-run-your-first-scan)
 3. For logs or downloadable reports, open **Actions** in the **private runner repository**, usually `osv-pulse-runner`. [Runner guide](runner/README.md)
 
+To scan all repos covered by the App once, choose **Yes** at bootstrap's final prompt. Choose **No** to defer it, then run `make first-scan` whenever you're ready. The command links to one private runner page for the queue and reports. [First scan across your repos](QUICKSTART.md#first-scan-across-your-repos)
+
 Choose **All repositories** on the GitHub App installation to cover new repos in the same account automatically. With selected access, add new repos through the existing installation settings.
 
 ## Update an existing installation
@@ -150,6 +152,7 @@ Run `make help` to see this list in your terminal.
 | --- | --- |
 | `make bootstrap` | Set up or reconnect the GitHub App, Worker, and private runner |
 | `make doctor` | Check the saved setup, permissions, and signed ping |
+| `make first-scan` | Queue a baseline scan across the installed repos |
 | `make update-runner` | Open a PR to update the private runner |
 | `make setup` | Create local config files and a Python environment |
 | `make install-scanner` | Download and verify a pinned OSV-Scanner binary |

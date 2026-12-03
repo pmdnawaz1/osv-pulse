@@ -184,6 +184,7 @@ def copy_runner_files(destination: Path) -> None:
     (destination / ".github" / "workflows").mkdir(parents=True)
     shutil.copy2(source / ".github" / "workflows" / "runner.yml", destination / ".github" / "workflows")
     shutil.copy2(source / ".github" / "workflows" / "check-release.yml", destination / ".github" / "workflows")
+    shutil.copy2(source / ".github" / "workflows" / "first-scan.yml", destination / ".github" / "workflows")
     shutil.copytree(source / "osv_pulse", destination / "osv_pulse", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(source / "README.md", destination)
 
@@ -238,7 +239,7 @@ def create_runner_repo(owner: str, repo: str) -> None:
         run(["git", "push", "-u", "origin", "main"], cwd=destination)
 
 
-def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> None:
+def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> int:
     from doctor import missing_app_permissions
 
     slug = quote(app["slug"])
@@ -267,7 +268,7 @@ def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> 
         raise SetupError(f"could not read the runner's App installation: {api_failure(status, installation)}")
     if status == 200 and isinstance(installation, dict):
         if not missing_app_permissions(installation.get("permissions") or {}):
-            return
+            return installation["id"]
         url = installation.get("html_url") or "https://github.com/settings/installations"
         print("  Review and approve the requested permissions on the existing installation.")
     else:
@@ -285,6 +286,7 @@ def configure_installation(app: dict, app_owner: str, owner: str, repo: str) -> 
     if missing:
         required = ", ".join(f"{name} ({level})" for name, (_, level) in sorted(missing.items()))
         raise SetupError(f"the installation still lacks {required}; approve the permissions and rerun bootstrap")
+    return installation["id"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -334,6 +336,7 @@ def main() -> int:
             "set the runner Actions variable OSV_PULSE_WORKER_URL for update notices",
             "open the App install page and verify the installation",
             "run make doctor",
+            "offer to queue a first scan after setup passes",
         ]:
             print(f"  - {line}")
         return 0
@@ -416,7 +419,7 @@ def main() -> int:
     print("  Actions secrets set")
 
     step(6, "Install the GitHub App")
-    configure_installation(app, app_owner, owner, repo)
+    installation_id = configure_installation(app, app_owner, owner, repo)
     print("  Installation verified")
 
     step(7, "Run the health checks")
@@ -430,6 +433,16 @@ def main() -> int:
         print(f"\n{failed[0]['detail']}")
         return 1
     print("\nSetup complete. Open a pull request in any installed repository to see the check.")
+    if args.yes:
+        print("To scan installed repositories for the first time, run: make first-scan")
+    else:
+        from first_scan import start_first_scan
+
+        try:
+            start_first_scan(f"{owner}/{repo}", installation_id=str(installation_id), offer=True)
+        except SetupError as exc:
+            print(f"First scan: {exc}")
+            print("After fixing that, start it with: make first-scan")
     return 0
 
 
