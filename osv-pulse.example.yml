@@ -5,9 +5,9 @@ version: 1
 on:
   pull_request:
     enabled: true
-    # true: only fail when this PR adds a new vulnerability.
-    # false: fail on any known vulnerability in the project.
-    diff_only: true
+    # false checks all findings in the PR commit, including existing ones.
+    # true is the default and only counts findings introduced by the PR.
+    diff_only: false
     # Post one summary comment in the PR and update it on each push.
     comment: true
   merge:
@@ -21,6 +21,7 @@ policy:
   # LOW | MEDIUM | HIGH | CRITICAL | NONE
   # NONE reports findings but never blocks.
   fail_on_severity: HIGH
+  # Require the osv-pulse check in GitHub to prevent merging when it fails.
   # false publishes a neutral check instead of a failing one.
   block_merge: true
   ignore_cves:

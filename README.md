@@ -44,7 +44,7 @@ Configuration is optional. Without a config file the defaults are:
 | Severity that fails a check | `HIGH` and above |
 | Policy fails the check on blocking findings | Yes. Require the check in GitHub to enforce it. |
 
-To change this, add `.osv-pulse.yml` to the root of a repository. Start by copying [`osv-pulse.example.yml`](osv-pulse.example.yml).
+To change this, add `.osv-pulse.yml` to the root of a repository. Copy [`osv-pulse.example.yml`](osv-pulse.example.yml) to check existing High and Critical findings on PRs, or use the example below to count only new findings.
 
 ```yaml
 version: 1
